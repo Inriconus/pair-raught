@@ -115,6 +115,7 @@
         afterwards.</p>
     </section>
 
+
     <section>
       <h2>Waking the console</h2>
       <p class="why">Hold the QAM button, the three dots between the
@@ -248,9 +249,11 @@
 
     <section>
       <h2>Colours</h2>
-      <p class="why">How the pad looks on the console's controller screen. The
-        console reads these once, during its handshake, so unplug and replug
-        the puck to see a change.</p>
+      <p class="why">How the pad looks on the console's controller screen. A
+        Pro Controller gets two colors: measured on a Switch 2, the console
+        takes the body and the buttons and ignores anything else, so the grips
+        follow the body. It reads them once, during its handshake, so unplug
+        and replug the puck to see a change.</p>
       <div class="padwrap">
         <svg class="padview" viewBox="59.9 127.6 81.1 56.4" role="img"
              aria-label="Preview of the colors on a controller">
@@ -272,14 +275,6 @@
       <div class="row">
         <label>Buttons</label>
         <div class="ctl"><input type="color" data-color="color.buttons"></div>
-      </div>
-      <div class="row">
-        <label>Left grip</label>
-        <div class="ctl"><input type="color" data-color="color.gripl"></div>
-      </div>
-      <div class="row">
-        <label>Right grip</label>
-        <div class="ctl"><input type="color" data-color="color.gripr"></div>
       </div>
     </section>
 
@@ -772,8 +767,9 @@
     const body = $('#pv-body');
     if (!body) { return; }
     body.setAttribute('fill', pick('color.body'));
-    $('#pv-grip-l').setAttribute('fill', pick('color.gripl'));
-    $('#pv-grip-r').setAttribute('fill', pick('color.gripr'));
+    /* The console paints the grips with the body color, so this does too. */
+    $('#pv-grip-l').setAttribute('fill', pick('color.body'));
+    $('#pv-grip-r').setAttribute('fill', pick('color.body'));
     for (const el of document.querySelectorAll('.pv-btn')) {
       el.setAttribute('fill', pick('color.buttons'));
     }

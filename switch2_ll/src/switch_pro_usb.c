@@ -246,10 +246,17 @@ static void spi_read(uint32_t addr, uint8_t len, uint8_t *dst)
 				v = g_cfg.col_body[k];
 			} else if (k < 6) {
 				v = g_cfg.col_buttons[k - 3];
-			} else if (k < 9) {
-				v = g_cfg.col_grip_l[k - 6];
 			} else if (k < 12) {
-				v = g_cfg.col_grip_r[k - 9];
+				/*
+				 * The grips, both of them, as the body. The
+				 * console reads only the body and the buttons
+				 * for a Pro Controller, measured with a four
+				 * colour test pattern, so a grip colour of its
+				 * own would be a setting nothing could show.
+				 * The triples are still served, in case
+				 * something else ever reads them.
+				 */
+				v = g_cfg.col_body[(k - 6) % 3];
 			} else {
 				v = 0xFF;
 			}
@@ -454,7 +461,19 @@ static void jc_subcmd(uint8_t sub, const uint8_t *args, uint16_t alen)
 		p[16] = 0x03;	/* controller type: Pro Controller */
 		p[17] = 0x02;
 		memcpy(&p[18], g_mac, 6);
-		p[24] = 0x01;	/* colours live in SPI at 0x6050 */
+		/*
+		 * WHERE THE CONSOLE TAKES COLORS FROM, and how much of the
+		 * block it uses. 1 means the colors in SPI at 0x6050.
+		 *
+		 * MEASURED: the Switch 2 honors exactly two of the four triples
+		 * there, the body and the buttons. A red/green/blue/yellow test
+		 * pattern showed the body red and the buttons green, with the
+		 * grips untouched. Setting this byte to 2, which on the older
+		 * protocol asks for the grips as well, changed nothing, so it is
+		 * left at 1. The grip triples are still served; the console just
+		 * does not read them for a Pro Controller over USB.
+		 */
+		p[24] = 0x01;
 		p[25] = 0x01;
 		break;
 	case 0x03:	/* set input report mode, 0x30 starts the stream */
