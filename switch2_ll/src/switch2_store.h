@@ -163,4 +163,18 @@ bool switch2_store_load_settings(void *cfg, size_t len);
 int switch2_store_save_chime(int id, const void *chime, size_t len);
 bool switch2_store_load_chime(int id, void *chime, size_t len);
 
+/*
+ * What the console sent to the Pro Controller 2 configuration interface, kept
+ * because the puck cannot say anything while it is plugged into a console.
+ * See switch2_usb.c.
+ */
+int switch2_store_save_ns2(const void *seen, size_t len);
+bool switch2_store_load_ns2(void *seen, size_t len);
+int switch2_store_save_ns2_prev(const void *seen, size_t len);
+bool switch2_store_load_ns2_prev(void *seen, size_t len);
+
+/* The Pro Controller 2's user calibration area, as the console wrote it. */
+int switch2_store_save_ns2_cal(const void *cal, size_t len);
+bool switch2_store_load_ns2_cal(void *cal, size_t len);
+
 #endif /* SWITCH2_STORE_H */

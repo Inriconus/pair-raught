@@ -20,6 +20,15 @@
 #define SWPRO_VID 0x057E
 #define SWPRO_PID 0x2009
 
+/*
+ * Pro Controller 2, the Switch 2's own pad. The number comes from this
+ * project's BLE work: 0x2069 is the identity the console accepted at
+ * registration, where a Joy-Con 2's 0x2066 did not. Nothing is known about how
+ * a real one behaves on USB, so claiming it here is an experiment: the console
+ * may expect a protocol this firmware does not speak. Selected by usb.pro2.
+ */
+#define SWPRO2_PID 0x2069
+
 /* Register the report descriptor and callbacks. MUST run before usbd_init(),
  * for the same reason puck_hid_register_all() must: Zephyr's HID class
  * contributes no interface descriptor until the report descriptor is

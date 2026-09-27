@@ -18,12 +18,16 @@
 #include <zephyr/kernel.h>
 #include <zephyr/usb/usbd.h>
 #include <zephyr/usb/usb_ch9.h>
+#include <zephyr/sys/reboot.h>
+#include <zephyr/usb/usbd_msg.h>
 
 #include "puck_usb.h"
 #include "switch2_store.h"
 #include "puck_webdisk.h"
 #include "puck_hid.h"
 #include "switch_pro_usb.h"
+#include "switch2_usb.h"
+#include "puck_settings.h"
 #include "puck_trace.h"
 
 /*
@@ -42,6 +46,18 @@ USBD_DESC_MANUFACTURER_DEFINE(puck_mfr, "Valve Software");
 USBD_DESC_PRODUCT_DEFINE(puck_product, "Steam Controller Puck");
 USBD_DESC_MANUFACTURER_DEFINE(pro_mfr, "Nintendo Co., Ltd.");
 USBD_DESC_PRODUCT_DEFINE(pro_product, "Pro Controller");
+
+/*
+ * The Switch 2 Pro Controller identity, as a real one presents it: see
+ * reference/procon2. The serial really is "00", and the configuration is
+ * self-powered, 500 mA, named "Config_0".
+ */
+USBD_DESC_MANUFACTURER_DEFINE(ns2_mfr, "Nintendo");
+USBD_DESC_PRODUCT_DEFINE(ns2_product, "Switch 2 Pro Controller");
+USBD_DESC_STRING_DEFINE(ns2_sn, "00", USBD_DUT_STRING_SERIAL_NUMBER);
+USBD_DESC_CONFIG_DEFINE(ns2_cfg_desc, "Config_0");
+USBD_CONFIGURATION_DEFINE(ns2_fs_config, USB_SCD_SELF_POWERED, 250,
+			  &ns2_cfg_desc);
 USBD_DESC_SERIAL_NUMBER_DEFINE(puck_sn);
 USBD_DESC_CONFIG_DEFINE(puck_fs_cfg_desc, "FS Configuration");
 
@@ -97,6 +113,52 @@ static uint8_t g_prev_mode = 0xFF;
  * The CDC console is registered in both modes deliberately. On a puck with no
  * controller bonded it is the only way to change the mode at all.
  */
+/*
+ * PROBATION FOR THE PRO CONTROLLER 2 IDENTITY.
+ *
+ * It has no console port, because the real device has none, so a host that
+ * refuses it leaves the puck with nothing to say and nothing to answer: the
+ * way back is the mode chord, which needs a paired controller, or a
+ * double-tap and a reflash.
+ *
+ * So the identity is on probation at every boot. A host that accepts it
+ * configures it within a second or two; if nothing has by the time this
+ * fires, the identity is switched off and the puck reboots as the Switch 1
+ * Pro Controller, console and all. On a console that refuses it, a pad
+ * appearing a few seconds late IS the answer.
+ */
+#define PRO2_PROBATION_S 8
+
+/* Bus events, which say whether a host began enumerating at all. */
+static void ns2_msg_cb(struct usbd_context *const ctx,
+		       const struct usbd_msg *const msg)
+{
+	ARG_UNUSED(ctx);
+	switch2_usb_bus_event(msg->type);
+}
+
+static void pro2_probation_fn(struct k_work *work)
+{
+	ARG_UNUSED(work);
+
+	if (switch2_usb_configured()) {
+		return;
+	}
+
+	printk("usb: nothing configured the Pro Controller 2 identity in %d s:\n"
+	       "     switching it off and rebooting as a Pro Controller\n",
+	       PRO2_PROBATION_S);
+	switch2_usb_gave_up();
+	g_cfg.usb_pro2 = 0;
+	if (puck_settings_save()) {
+		printk("usb: the setting did not save; rebooting anyway\n");
+	}
+	k_sleep(K_MSEC(150));
+	sys_reboot(SYS_REBOOT_COLD);
+}
+
+static K_WORK_DELAYABLE_DEFINE(pro2_probation, pro2_probation_fn);
+
 int puck_usb_init(void)
 {
 	uint8_t mode = switch2_store_take_usb_mode();
@@ -116,7 +178,13 @@ int puck_usb_init(void)
 	bool pro = (mode == PUCK_USB_MODE_PRO);
 	bool want_pro = pro;
 	bool want_dongle = (mode == PUCK_USB_MODE_DONGLE);
-	bool want_mouse = pro || mouse_only;
+	/* Claiming to be a Pro Controller 2 changes the whole device, not one
+	 * interface: see switch2_usb.c. It has no mouse and no console port,
+	 * because the real one has neither.
+	 */
+	bool pro2 = pro && g_cfg.usb_pro2;
+
+	bool want_mouse = (pro && !pro2) || mouse_only;
 	int err;
 
 	g_is_pro = want_pro;
@@ -140,12 +208,15 @@ int puck_usb_init(void)
 		printk("usb: lang descriptor failed (%d)\n", err);
 		return err;
 	}
-	err = usbd_add_descriptor(&puck_usbd, pro ? &pro_mfr : &puck_mfr);
+	err = usbd_add_descriptor(&puck_usbd,
+				  pro2 ? &ns2_mfr : (pro ? &pro_mfr : &puck_mfr));
 	if (err) {
 		printk("usb: manufacturer descriptor failed (%d)\n", err);
 		return err;
 	}
-	err = usbd_add_descriptor(&puck_usbd, pro ? &pro_product : &puck_product);
+	err = usbd_add_descriptor(&puck_usbd,
+				  pro2 ? &ns2_product :
+				  (pro ? &pro_product : &puck_product));
 	if (err) {
 		printk("usb: product descriptor failed (%d)\n", err);
 		return err;
@@ -155,7 +226,12 @@ int puck_usb_init(void)
 	 * it, and a malformed device descriptor is exactly the kind of fault
 	 * that shows up as a failed port reset rather than an error message.
 	 */
-	if (IS_ENABLED(CONFIG_HWINFO)) {
+	if (pro2) {
+		err = usbd_add_descriptor(&puck_usbd, &ns2_sn);
+		if (err) {
+			printk("usb: serial descriptor failed (%d)\n", err);
+		}
+	} else if (IS_ENABLED(CONFIG_HWINFO)) {
 		err = usbd_add_descriptor(&puck_usbd, &puck_sn);
 		if (err) {
 			printk("usb: serial descriptor failed (%d)\n", err);
@@ -163,7 +239,17 @@ int puck_usb_init(void)
 	}
 
 	/* PRO overrides the compile-time Valve identity. */
-	if (pro) {
+	if (pro2) {
+		usbd_device_set_vid(&puck_usbd, SWPRO_VID);
+		usbd_device_set_pid(&puck_usbd, SWPRO2_PID);
+		/* The revision of the controller these descriptors were read
+		 * from, which is the one this console is known to work with.
+		 */
+		usbd_device_set_bcd_device(&puck_usbd, 0x0201);
+		/* EF/02/01: a composite built from interface associations. */
+		usbd_device_set_code_triple(&puck_usbd, USBD_SPEED_FS,
+					    0xEF, 0x02, 0x01);
+	} else if (pro) {
 		usbd_device_set_vid(&puck_usbd, SWPRO_VID);
 		usbd_device_set_pid(&puck_usbd, SWPRO_PID);
 		usbd_device_set_bcd_device(&puck_usbd, 0x0220);
@@ -182,14 +268,15 @@ int puck_usb_init(void)
 		 */
 		puck_hid_restore_bonds();
 	}
-	if (want_pro) {
+	if (want_pro && !pro2) {
 		switch_pro_usb_register();
 	}
 	if (want_mouse) {
 		switch_pro_mouse_register();
 	}
 
-	err = usbd_add_configuration(&puck_usbd, USBD_SPEED_FS, &puck_fs_config);
+	err = usbd_add_configuration(&puck_usbd, USBD_SPEED_FS,
+				     pro2 ? &ns2_fs_config : &puck_fs_config);
 	if (err) {
 		printk("usb: add configuration failed (%d)\n", err);
 		return err;
@@ -218,12 +305,20 @@ int puck_usb_init(void)
 			}
 		}
 	}
-	if (want_pro) {
+	if (want_pro && !pro2) {
 		err = usbd_register_class(&puck_usbd, PRO_CLASS_NAME,
 					  USBD_SPEED_FS, 1);
 		if (err) {
 			printk("usb: registering %s FAILED (%d): no pad will "
 			       "appear\n", PRO_CLASS_NAME, err);
+		}
+	}
+	/* The whole Pro Controller 2, all five interfaces in one class. */
+	if (pro2) {
+		err = usbd_register_class(&puck_usbd, SWITCH2_USB_CLASS_NAME,
+					  USBD_SPEED_FS, 1);
+		if (err) {
+			printk("usb: registering the Pro Controller 2 FAILED (%d)\n", err);
 		}
 	}
 	if (want_mouse) {
@@ -257,9 +352,20 @@ int puck_usb_init(void)
 	 * numbering, and registered at all only because the auto-init helper is
 	 * disabled. Without this there is no serial console.
 	 */
-	err = usbd_register_class(&puck_usbd, "cdc_acm_0", USBD_SPEED_FS, 1);
-	if (err) {
-		printk("usb: registering the CDC console FAILED (%d)\n", err);
+	if (!pro2) {
+		err = usbd_register_class(&puck_usbd, "cdc_acm_0", USBD_SPEED_FS, 1);
+		if (err) {
+			printk("usb: registering the CDC console FAILED (%d)\n", err);
+		}
+	}
+
+	if (pro2) {
+		usbd_msg_register_cb(&puck_usbd, ns2_msg_cb);
+
+		err = switch2_usb_register_vreqs(&puck_usbd);
+		if (err) {
+			printk("usb: vendor requests failed (%d)\n", err);
+		}
 	}
 
 	err = usbd_init(&puck_usbd);
@@ -268,10 +374,18 @@ int puck_usb_init(void)
 		return err;
 	}
 
+	if (pro2) {
+		switch2_usb_mask_iso();
+	}
+
 	err = usbd_enable(&puck_usbd);
 	if (err) {
 		printk("usb: usbd_enable failed (%d)\n", err);
 		return err;
+	}
+
+	if (pro2) {
+		k_work_schedule(&pro2_probation, K_SECONDS(PRO2_PROBATION_S));
 	}
 
 	if (mouse_only) {

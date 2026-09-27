@@ -182,6 +182,20 @@ void switch2_request_wake(int slot);
  */
 void switch2_request_register(void);
 
+/*
+ * Fill one 63-byte input report, the same bytes the BLE stream notifies.
+ * The USB identity sends it as HID report 0x09.
+ */
+#define SWITCH2_INPUT_REPORT_LEN 63
+void switch2_build_input_report(uint8_t *report);
+
+/*
+ * Answer one 0x15 pairing command for a transport with no connection
+ * object, which is how the USB identity pairs. See switch2_gatt.c.
+ */
+size_t switch2_pair_reply(uint8_t subcmd, const uint8_t *data, size_t len,
+			  uint8_t *out);
+
 /* True once a console has registered with this puck. */
 bool switch2_have_host(void);
 

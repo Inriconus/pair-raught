@@ -29,7 +29,7 @@
  * since, so loading one sets those to their defaults rather than trusting the
  * zero.
  */
-#define PUCK_SETTINGS_VERSION 5
+#define PUCK_SETTINGS_VERSION 6
 
 struct puck_settings {
 	uint8_t version;
@@ -90,7 +90,17 @@ struct puck_settings {
 	uint8_t mode_sound;		/* 1 = a chime before the mode chord
 					 * reboots into another identity */
 
-	uint8_t reserved[3];
+	/*
+	 * --- version 6 ----------------------------------------------------
+	 *
+	 * Which Pro Controller the USB side claims to be: 0 is the Switch 1
+	 * Pro Controller this has always presented, 1 is a Pro Controller 2.
+	 * Zero is both the default and what an older record reads, so there is
+	 * no migration for this one.
+	 */
+	uint8_t usb_pro2;
+
+	uint8_t reserved[2];
 };
 
 /* The live settings. Read freely; change through puck_settings_save(). */

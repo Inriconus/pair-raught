@@ -33,13 +33,19 @@ the config page, and each chime can be turned off.
 configure. Back 4 + L1 + R1 switches to the Steam dongle identity, which is how a controller gets paired to
 the puck through Steam in the first place.
 
+**Or a Switch 2 Pro Controller.** Chosen on the config page, the puck presents as a Switch 2 Pro Controller
+instead, copied from a real one: the console draws it as one, and the upper back paddles (L4 and R4) become
+its GL and GR buttons. Sticks, motion with calibration, and rumble all work. It has no USB mouse and no
+serial console, since the real one has neither.
+
 **Configures itself.** In dongle mode the puck appears as a small read-only USB drive holding a config
 page. Open it in Chrome or Edge and it talks back to the puck over WebSerial. Nothing to install, and no
 copy of the page that can disagree with the firmware behind it.
 
 **Motion, rumble, and a trackpad mouse.** The IMU reaches the console and its calibration survives a power
 cycle. Rumble arrives from the console over USB and is relayed to the controller over RF. The right
-trackpad drives a USB mouse, though no context has yet been found where the console acts on it.
+trackpad drives a USB mouse, which works in games that take one, such as Factorio. The console's own
+menus and Nintendo's games do not use a USB mouse.
 
 ## What you need
 

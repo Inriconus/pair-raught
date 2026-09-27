@@ -63,6 +63,7 @@
 #include "puck_settings.h"
 #include "switch_pro_usb.h"
 #include "puck_melody.h"
+#include "switch2_usb.h"
 
 LOG_MODULE_REGISTER(s2ll, LOG_LEVEL_INF);
 
@@ -286,6 +287,7 @@ static void console_thread(void *a, void *b, void *c)
 			puck_trace_dump();
 			puck_usb_dump_mode();
 			switch_pro_usb_dump();
+			switch2_usb_dump();
 			break;
 
 		case 'i':

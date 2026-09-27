@@ -117,6 +117,23 @@
 
 
     <section>
+      <h2>USB identity</h2>
+      <p class="why">What the puck claims to be when it is plugged into a
+        console. Chosen before it enumerates, so it applies at the next
+        reboot.</p>
+      <div class="row">
+        <label>Present as<div class="hint">Pro Controller 2 adds GL and GR
+          on L4 and R4, but has no USB mouse and no serial console</div></label>
+        <div class="ctl">
+          <select data-key="usb.pro2">
+            <option value="0">Pro Controller</option>
+            <option value="1">Pro Controller 2</option>
+          </select>
+        </div>
+      </div>
+    </section>
+
+    <section>
       <h2>Waking the console</h2>
       <p class="why">Hold the QAM button, the three dots between the
         trackpads, to wake a sleeping Switch. The puck borrows the radio,

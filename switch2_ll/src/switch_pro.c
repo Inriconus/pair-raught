@@ -86,7 +86,7 @@ void switch_pro_home_update(const struct puck_input *in)
 	}
 }
 
-uint32_t switch_pro_buttons(const struct puck_input *in)
+static uint32_t pro_buttons(const struct puck_input *in, bool *gl, bool *gr)
 {
 	uint32_t b = in->buttons;
 	uint32_t jc = 0;
@@ -209,11 +209,17 @@ uint32_t switch_pro_buttons(const struct puck_input *in)
 	 * finger on.
 	 */
 	if (!back4) {
-		if (in->buttons & TB_L4) {
-			jc |= puck_settings_pad_bit(g_cfg.map_l4);
-		}
-		if (in->buttons & TB_R4) {
-			jc |= puck_settings_pad_bit(g_cfg.map_r4);
+		if (gl != NULL) {
+			/* a Pro Controller 2: its own GL and GR */
+			*gl = (in->buttons & TB_L4) != 0;
+			*gr = (in->buttons & TB_R4) != 0;
+		} else {
+			if (in->buttons & TB_L4) {
+				jc |= puck_settings_pad_bit(g_cfg.map_l4);
+			}
+			if (in->buttons & TB_R4) {
+				jc |= puck_settings_pad_bit(g_cfg.map_r4);
+			}
 		}
 		if (in->buttons & TB_L5) {
 			jc |= puck_settings_pad_bit(g_cfg.map_l5);
@@ -234,6 +240,20 @@ uint32_t switch_pro_buttons(const struct puck_input *in)
 	}
 
 	return jc;
+}
+
+uint32_t switch_pro_buttons(const struct puck_input *in)
+{
+	return pro_buttons(in, NULL, NULL);
+}
+
+uint32_t switch_pro_buttons_grips(const struct puck_input *in, bool *gl,
+				  bool *gr)
+{
+	/* false unless pressed: the chord guard leaves them untouched */
+	*gl = false;
+	*gr = false;
+	return pro_buttons(in, gl, gr);
 }
 
 uint16_t switch_pro_axis(int16_t v)

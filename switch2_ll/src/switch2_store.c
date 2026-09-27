@@ -571,10 +571,75 @@ int switch2_store_save_chime(int id, const void *chime, size_t len)
 	return nvs_write(&fs, NVS_ID_CHIME_BASE + id, chime, len) < 0 ? -EIO : 0;
 }
 
+/*
+ * The Pro Controller 2 configuration interface's record. Written only while
+ * its first few slots fill, so a console that keeps talking does not wear the
+ * partition out.
+ */
+#define NVS_ID_NS2 32
+#define NVS_ID_NS2_PREV 33
+
+int switch2_store_save_ns2(const void *seen, size_t len)
+{
+	if (!g_mounted) {
+		return -EIO;
+	}
+	return nvs_write(&fs, NVS_ID_NS2, seen, len) < 0 ? -EIO : 0;
+}
+
+bool switch2_store_load_ns2(void *seen, size_t len)
+{
+	if (!g_mounted) {
+		return false;
+	}
+	return nvs_read(&fs, NVS_ID_NS2, seen, len) == (ssize_t)len;
+}
+
+/* The session before it, kept so a trip to a console survives the walk
+ * back to a PC, which is a session of its own.
+ */
+int switch2_store_save_ns2_prev(const void *seen, size_t len)
+{
+	if (!g_mounted) {
+		return -EIO;
+	}
+	return nvs_write(&fs, NVS_ID_NS2_PREV, seen, len) < 0 ? -EIO : 0;
+}
+
+bool switch2_store_load_ns2_prev(void *seen, size_t len)
+{
+	if (!g_mounted) {
+		return false;
+	}
+	return nvs_read(&fs, NVS_ID_NS2_PREV, seen, len) == (ssize_t)len;
+}
+
 bool switch2_store_load_chime(int id, void *chime, size_t len)
 {
 	if (!g_mounted || id < 0 || id >= NVS_CHIME_IDS) {
 		return false;
 	}
 	return nvs_read(&fs, NVS_ID_CHIME_BASE + id, chime, len) == (ssize_t)len;
+}
+
+/*
+ * The Pro Controller 2's user calibration area, 0x1FC000 onwards: what the
+ * console writes when it calibrates motion or the sticks, and reads back.
+ */
+#define NVS_ID_NS2_USER_CAL 34
+
+int switch2_store_save_ns2_cal(const void *cal, size_t len)
+{
+	if (!g_mounted) {
+		return -EIO;
+	}
+	return nvs_write(&fs, NVS_ID_NS2_USER_CAL, cal, len) < 0 ? -EIO : 0;
+}
+
+bool switch2_store_load_ns2_cal(void *cal, size_t len)
+{
+	if (!g_mounted) {
+		return false;
+	}
+	return nvs_read(&fs, NVS_ID_NS2_USER_CAL, cal, len) == (ssize_t)len;
 }

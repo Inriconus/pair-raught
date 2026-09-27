@@ -45,6 +45,14 @@
 uint32_t switch_pro_buttons(const struct puck_input *in);
 
 /*
+ * The same, for a Pro Controller 2, which has two back buttons of its own.
+ * L4 and R4 become GL and GR, reported through `gl` and `gr`, instead of
+ * pressing their configured targets. L5, R5 and QAM keep theirs.
+ */
+uint32_t switch_pro_buttons_grips(const struct puck_input *in, bool *gl,
+				  bool *gr);
+
+/*
  * Advance the Steam button's HOME decision (see switch_pro.c). Call once per
  * pass from the Pro Controller task with the controller's current input, or
  * NULL while it is not connected. switch_pro_buttons() only reads the result,

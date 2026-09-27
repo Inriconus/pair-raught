@@ -517,7 +517,12 @@ static void derive_link_key(struct bt_conn *conn, const uint8_t *switch_ltk1_bod
 
 	printk("  link key derived (not printed, see install_link_key())\n");
 
-	install_link_key(conn, wire);
+	/* Over USB there is no connection to install it into yet; the key is
+	 * in flash, and the console's next BLE connection will use it.
+	 */
+	if (conn) {
+		install_link_key(conn, wire);
+	}
 }
 
 /*
@@ -968,6 +973,24 @@ static void build_report(uint8_t *report, uint16_t ts_next, uint16_t ts_step)
 }
 
 /*
+ * One input report for a transport that is not BLE. The USB Pro Controller
+ * 2 identity sends exactly these 63 bytes as HID report 0x09, so both
+ * transports carry the same stream from the same builder.
+ *
+ * The clock advances here for the same reason it does on a notify, and only
+ * on a report the caller is actually going to send.
+ */
+void switch2_build_input_report(uint8_t *report)
+{
+	const uint16_t ts_step = 48;
+	uint16_t ts_next = (g_imu_ts12 + ts_step) & 0x0FFF;
+
+	build_report(report, ts_next, ts_step);
+	g_imu_ts12 = ts_next;
+	g_report_seq++;
+}
+
+/*
  * Stream at ~30 ms.
  *
  * The counters advance ONLY on a successful notify. Advancing them on a skipped
@@ -1294,6 +1317,66 @@ static bool handle_phase6(struct bt_conn *conn, uint8_t cmd, uint8_t subcmd)
 	}
 
 	return true;
+}
+
+/*
+ * THE SAME CEREMONY, FOR USB. A console plugged into a cable runs the
+ * identical 0x15 exchange it runs over BLE, in the same order, and the
+ * answers must be the same: a fixed constant fails the proof of knowledge
+ * at LTK2 and the console drops the controller with nothing on screen.
+ *
+ * `data` is the command payload, the bytes after the 8-byte USB header,
+ * which is where d + 25 points over GATT. The reply payload goes into
+ * `out`, at most 17 bytes, and its length is returned.
+ */
+size_t switch2_pair_reply(uint8_t subcmd, const uint8_t *data, size_t len,
+			  uint8_t *out)
+{
+	switch (subcmd) {
+	case SUB_PAIR_SET_MAC:
+		memcpy(out, ANNOUNCED_SET_MAC, sizeof(ANNOUNCED_SET_MAC));
+		return sizeof(ANNOUNCED_SET_MAC);
+
+	case SUB_PAIR_LTK1:
+		if (len >= 17) {
+			derive_link_key(NULL, data + 1);
+		} else {
+			printk("  USB PAIR/LTK1 too short (%u): no key\n",
+			       (unsigned)len);
+		}
+		memcpy(out, ANNOUNCED_LTK1, sizeof(ANNOUNCED_LTK1));
+		return sizeof(ANNOUNCED_LTK1);
+
+	case SUB_PAIR_LTK2: {
+		uint8_t plain[16], cipher[16];
+
+		if (!g_have_link_key || len < 17) {
+			printk("  USB PAIR/LTK2 cannot answer (haveKey=%d len=%u)\n",
+			       g_have_link_key, (unsigned)len);
+			return 0;
+		}
+
+		for (uint8_t i = 0; i < 16; i++) {
+			plain[i] = data[1 + 15 - i];	/* challenge, reversed */
+		}
+		if (bt_encrypt_be(g_link_key_msb, plain, cipher)) {
+			return 0;
+		}
+
+		out[0] = 0x01;
+		memcpy(out + 1, cipher, 16);
+		printk("  USB PAIR/LTK2 challenge answered\n");
+		return 17;
+	}
+
+	case SUB_PAIR_FINISH:
+		memcpy(out, ANNOUNCED_PAIR_FINISH, sizeof(ANNOUNCED_PAIR_FINISH));
+		return sizeof(ANNOUNCED_PAIR_FINISH);
+
+	default:
+		printk("  USB PAIR subcmd 0x%02X not handled\n", subcmd);
+		return 0;
+	}
 }
 
 /*
