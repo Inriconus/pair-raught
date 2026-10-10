@@ -17,6 +17,8 @@
 
 struct puck_settings g_cfg;
 
+static uint8_t pad_target_index(const char *name);
+
 void puck_settings_defaults(struct puck_settings *s)
 {
 	memset(s, 0, sizeof(*s));
@@ -91,8 +93,16 @@ void puck_settings_defaults(struct puck_settings *s)
 	s->col_grip_l[0] = s->col_grip_l[1] = s->col_grip_l[2] = 0x32;
 	s->col_grip_r[0] = s->col_grip_r[1] = s->col_grip_r[2] = 0x32;
 
-	/* Extra buttons start unmapped, which is what they have always been. */
-	s->map_l4 = s->map_r4 = s->map_l5 = s->map_r5 = s->map_qam = 0;
+	/*
+	 * Extra buttons, as OpenPuck maps them for a Switch: the upper paddles
+	 * are the bumpers, the lower ones the stick clicks, and QAM is Capture.
+	 * Unmapped before version 8.
+	 */
+	s->map_l4 = pad_target_index("l");
+	s->map_r4 = pad_target_index("r");
+	s->map_l5 = pad_target_index("lstick");
+	s->map_r5 = pad_target_index("rstick");
+	s->map_qam = pad_target_index("capture");
 }
 
 void puck_settings_init(void)
@@ -161,6 +171,29 @@ void puck_settings_init(void)
 			g_cfg.wake_hold_ms = d.wake_hold_ms;
 		}
 	}
+	if (stored.version < 8) {
+		/* Version 8 mapped the extra buttons. One still unmapped takes
+		 * the new default; one someone mapped keeps their choice.
+		 */
+		struct puck_settings d;
+
+		puck_settings_defaults(&d);
+		if (!g_cfg.map_l4) {
+			g_cfg.map_l4 = d.map_l4;
+		}
+		if (!g_cfg.map_r4) {
+			g_cfg.map_r4 = d.map_r4;
+		}
+		if (!g_cfg.map_l5) {
+			g_cfg.map_l5 = d.map_l5;
+		}
+		if (!g_cfg.map_r5) {
+			g_cfg.map_r5 = d.map_r5;
+		}
+		if (!g_cfg.map_qam) {
+			g_cfg.map_qam = d.map_qam;
+		}
+	}
 	g_cfg.version = PUCK_SETTINGS_VERSION;
 	printk("cfg: settings loaded (version %u)\n", stored.version);
 }
@@ -215,7 +248,7 @@ void puck_settings_dump(void)
  *   $status           mode, bonds, console, USB identity
  *   $set <key> <val>  change one setting, applied and saved immediately
  *   $defaults         restore shipped defaults and save
- *   $action <what>    pair, factory, reboot, usbmode
+ *   $action <what>    pair, factory, reboot, usbmode, bootloader
  *   $chime <what>     the wake chime's notes; see cfg_chime()
  *
  * Values are decimal, or hex with a 0x prefix.
@@ -256,6 +289,16 @@ static const struct {
 };
 
 #define PAD_TARGET_MAX (ARRAY_SIZE(PAD_TARGETS) - 1)
+
+static uint8_t pad_target_index(const char *name)
+{
+	for (uint8_t i = 0; i < ARRAY_SIZE(PAD_TARGETS); i++) {
+		if (!strcmp(PAD_TARGETS[i].name, name)) {
+			return i;
+		}
+	}
+	return 0;
+}
 
 uint32_t puck_settings_pad_bit(uint8_t target)
 {
@@ -525,6 +568,22 @@ static void cfg_action(const char *what)
 		printk("%s\nok=rebooting\n%s\n", CFG_BEGIN, CFG_END);
 		k_sleep(K_MSEC(250));
 		sys_reboot(SYS_REBOOT_COLD);
+	} else if (!strcmp(what, "bootloader")) {
+		/*
+		 * Reboot into the UF2 bootloader to take a new firmware. Dongle
+		 * mode only: that is where the config page lives, and a Pro
+		 * Controller sitting in a console has no business dropping into
+		 * a drive. The 'b' console key still works in any mode.
+		 */
+		if (puck_usb_is_pro()) {
+			printk("%s\nerror=bootloader is only offered in dongle "
+			       "mode\n%s\n", CFG_BEGIN, CFG_END);
+			return;
+		}
+		printk("%s\nok=rebooting into the bootloader\n%s\n", CFG_BEGIN,
+		       CFG_END);
+		k_sleep(K_MSEC(250));
+		switch2_reboot_to_bootloader();
 	} else if (!strcmp(what, "usbmode")) {
 		uint8_t next = puck_usb_is_pro() ? PUCK_USB_MODE_DONGLE
 						 : PUCK_USB_MODE_PRO;

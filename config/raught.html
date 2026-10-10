@@ -107,11 +107,14 @@
         <button data-action="pair">Pair with a console</button>
         <button data-action="usbmode" id="btn-usbmode">Switch USB mode</button>
         <button data-action="reboot">Reboot</button>
+        <button data-action="bootloader">Update firmware</button>
         <button data-action="factory">Factory reset</button>
       </div>
       <p class="why" style="margin:.8rem 0 0">Pairing reboots the puck into
         Bluetooth pairing mode; then hold <strong>Change Grip/Order</strong> on
-        the console. Each of these restarts the puck, so this page disconnects
+        the console. Update firmware restarts into the bootloader: a drive called
+        NICENANO appears, and you copy the new .uf2 onto it. Pairings and settings
+        are kept. Each of these restarts the puck, so this page disconnects
         afterwards.</p>
     </section>
 
@@ -239,9 +242,9 @@
     <section>
       <h2>Extra buttons</h2>
       <p class="why">The Pro Controller has no back paddles and no QAM button,
-        so each one can stand in for a button it does have. They ship unmapped,
-        because a button you rest a finger on is worse than one that does
-        nothing.</p>
+        so each one stands in for a button it does have. By default the upper
+        paddles are L and R, the lower ones click the sticks, and QAM is
+        Capture.</p>
       <div class="row">
         <label>Back paddle L4<div class="hint">Upper left</div></label>
         <div class="ctl"><select data-key="map.l4" data-targets></select></div>
@@ -259,7 +262,7 @@
         <div class="ctl"><select data-key="map.r5" data-targets></select></div>
       </div>
       <div class="row">
-        <label>QAM<div class="hint">Holding it still wakes the console</div></label>
+        <label>QAM<div class="hint">Holding it wakes a sleeping console</div></label>
         <div class="ctl"><select data-key="map.qam" data-targets></select></div>
       </div>
     </section>
@@ -921,6 +924,9 @@
       pair: 'Reboot into pairing mode and register with a console?',
       usbmode: 'Switch USB mode and reboot?',
       reboot: 'Reboot the puck?',
+      bootloader: 'Restart into the bootloader to flash new firmware?\n\n' +
+                  'A drive called NICENANO appears. Copy the new .uf2 onto it. ' +
+                  'Pairings and settings are kept.',
       factory: 'Erase everything the puck remembers?\n\nThe paired controller, the ' +
                'registered console, all settings and the motion calibration. ' +
                'You will have to pair again from scratch.',
