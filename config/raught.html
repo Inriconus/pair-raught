@@ -148,8 +148,8 @@
         <div class="ctl"><input type="checkbox" data-key="wake.unlock"></div>
       </div>
       <div class="row">
-        <label>Play a sound<div class="hint">A short chime on the controller
-          before the puck hands the radio over</div></label>
+        <label>Play a sound<div class="hint">A tick when the hold registers,
+          and the wake chime once the console is awake and the controller works again</div></label>
         <div class="ctl"><input type="checkbox" data-key="wake.sound"></div>
       </div>
       <div class="row">
@@ -180,7 +180,7 @@
 
     <section>
       <h2>Chimes</h2>
-      <p class="why">What the controller plays before a wake, and before the
+      <p class="why">What the controller plays once a wake has worked, and before the
         puck reboots into another USB mode from the back 4 + L1 + R1 chord. Each
         note plays on the right rumble motor unless you pick another haptic.
         Unlike the other settings, notes only save when
@@ -223,15 +223,15 @@
         <div class="ctl" data-slider="wake.delay"></div>
       </div>
       <div class="row">
-        <label>Press length<div class="hint">6 is about 180 ms</div></label>
+        <label>Press length<div class="hint">4 is about 120 ms</div></label>
         <div class="ctl" data-slider="wake.press_time"></div>
       </div>
       <div class="row">
-        <label>Gap between presses<div class="hint">10 is about 300 ms</div></label>
+        <label>Gap between presses<div class="hint">5 is about 150 ms</div></label>
         <div class="ctl" data-slider="wake.gap"></div>
       </div>
       <div class="row">
-        <label>Hold before letting go<div class="hint">60 is about 1.8 s</div></label>
+        <label>Hold before letting go<div class="hint">15 is about 450 ms</div></label>
         <div class="ctl" data-slider="wake.settle"></div>
       </div>
     </section>

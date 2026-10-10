@@ -643,3 +643,46 @@ bool switch2_store_load_ns2_cal(void *cal, size_t len)
 	}
 	return nvs_read(&fs, NVS_ID_NS2_USER_CAL, cal, len) == (ssize_t)len;
 }
+
+/*
+ * The last wake's timing (see puck_wake_timing.c). Written once per wake, after
+ * the radio is back on RF. Length-checked on read like the settings record.
+ * 35, after the Pro Controller 2's three: its record, the one before, and its
+ * calibration area.
+ */
+#define NVS_ID_WAKE_TIMING 35
+
+int switch2_store_save_wake_timing(const void *rec, size_t len)
+{
+	if (!g_mounted) {
+		return -EIO;
+	}
+	return nvs_write(&fs, NVS_ID_WAKE_TIMING, rec, len) < 0 ? -EIO : 0;
+}
+
+bool switch2_store_load_wake_timing(void *rec, size_t len)
+{
+	if (!g_mounted) {
+		return false;
+	}
+	return nvs_read(&fs, NVS_ID_WAKE_TIMING, rec, len) == (ssize_t)len;
+}
+
+/* The boot records (see puck_wake_timing.c). A few writes per boot. */
+#define NVS_ID_BOOT_RECORDS 36
+
+int switch2_store_save_boot_records(const void *rec, size_t len)
+{
+	if (!g_mounted) {
+		return -EIO;
+	}
+	return nvs_write(&fs, NVS_ID_BOOT_RECORDS, rec, len) < 0 ? -EIO : 0;
+}
+
+bool switch2_store_load_boot_records(void *rec, size_t len)
+{
+	if (!g_mounted) {
+		return false;
+	}
+	return nvs_read(&fs, NVS_ID_BOOT_RECORDS, rec, len) == (ssize_t)len;
+}

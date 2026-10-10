@@ -22,6 +22,8 @@
 #include <zephyr/usb/usbd_msg.h>
 
 #include "puck_usb.h"
+#include "puck_wake_timing.h"
+#include "switch2_gatt.h"
 #include "switch2_store.h"
 #include "puck_webdisk.h"
 #include "puck_hid.h"
@@ -92,6 +94,34 @@ static uint8_t g_mode_now;
 static uint8_t g_prev_mode = 0xFF;
 
 /*
+ * USB device messages, delivered on the system workqueue
+ * (CONFIG_USBD_MSG_DEFERRED_MODE). Suspend, resume and configuration are how
+ * the puck can tell whether the console is awake.
+ */
+static bool g_is_pro2;	/* the Pro Controller 2 identity is up */
+
+/*
+ * ONE CALLBACK, because the stack keeps only the last one registered: the
+ * boot record and the Pro boot handover take the bus messages here, and the
+ * Pro Controller 2 identity takes all of them, which is how its record knows
+ * whether a host began enumerating at all.
+ */
+static void usb_msg_cb(struct usbd_context *const ctx,
+		       const struct usbd_msg *const msg)
+{
+	ARG_UNUSED(ctx);
+
+	if (g_is_pro2) {
+		switch2_usb_bus_event(msg->type);
+	}
+	if (msg->type <= USBD_MSG_CONFIGURATION) {
+		boot_record_event((uint8_t)msg->type);
+		switch_pro_usb_bus_event((uint8_t)msg->type);
+		switch2_usb_event((uint8_t)msg->type);
+	}
+}
+
+/*
  * Assemble whichever device this puck is meant to be.
  *
  * Two shapes, chosen from NVS before enumeration because USB is host-driven:
@@ -128,14 +158,6 @@ static uint8_t g_prev_mode = 0xFF;
  * appearing a few seconds late IS the answer.
  */
 #define PRO2_PROBATION_S 8
-
-/* Bus events, which say whether a host began enumerating at all. */
-static void ns2_msg_cb(struct usbd_context *const ctx,
-		       const struct usbd_msg *const msg)
-{
-	ARG_UNUSED(ctx);
-	switch2_usb_bus_event(msg->type);
-}
 
 static void pro2_probation_fn(struct k_work *work)
 {
@@ -359,13 +381,18 @@ int puck_usb_init(void)
 		}
 	}
 
+	g_is_pro2 = pro2;
 	if (pro2) {
-		usbd_msg_register_cb(&puck_usbd, ns2_msg_cb);
-
 		err = switch2_usb_register_vreqs(&puck_usbd);
 		if (err) {
 			printk("usb: vendor requests failed (%d)\n", err);
 		}
+	}
+
+	/* Bus events, for the boot record and the Pro boot handover. */
+	err = usbd_msg_register_cb(&puck_usbd, usb_msg_cb);
+	if (err) {
+		printk("usb: message callback not registered (%d)\n", err);
 	}
 
 	err = usbd_init(&puck_usbd);

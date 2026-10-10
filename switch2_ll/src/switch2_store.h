@@ -177,4 +177,12 @@ bool switch2_store_load_ns2_prev(void *seen, size_t len);
 int switch2_store_save_ns2_cal(const void *cal, size_t len);
 bool switch2_store_load_ns2_cal(void *cal, size_t len);
 
+/* The last wake's timing record (see puck_wake_timing.h). */
+int switch2_store_save_wake_timing(const void *rec, size_t len);
+bool switch2_store_load_wake_timing(void *rec, size_t len);
+
+/* The last three boots' USB and radio events (see puck_wake_timing.h). */
+int switch2_store_save_boot_records(const void *rec, size_t len);
+bool switch2_store_load_boot_records(void *rec, size_t len);
+
 #endif /* SWITCH2_STORE_H */
