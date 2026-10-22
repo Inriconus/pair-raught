@@ -175,11 +175,6 @@ void switch2_wake_complete(void);
  */
 void switch2_usb_event(uint8_t type);
 
-/* A controller answered on RF. Plays the wake chime once after a completed
- * wake. Cheap when there is nothing to play, so the RF poll calls it freely.
- */
-void switch2_wake_returned(int slot);
-
 /* Reboot into the UF2 bootloader, so a new firmware can be copied on. Stored
  * pairings and settings are kept: the bootloader does not touch them.
  */

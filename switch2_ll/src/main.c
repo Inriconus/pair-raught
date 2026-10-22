@@ -336,7 +336,7 @@ static void console_thread(void *a, void *b, void *c)
 			uint8_t next;
 			const char *name;
 
-			if (now == PUCK_USB_MODE_PRO) {
+			if (now == PUCK_USB_MODE_PRO || now == PUCK_USB_MODE_PRO1) {
 				next = PUCK_USB_MODE_DONGLE;
 				name = "VALVE DONGLE (Steam, one boot)";
 			} else if (now == PUCK_USB_MODE_DONGLE) {
@@ -1092,36 +1092,10 @@ void switch2_request_register(void)
 	k_work_schedule(&g_register_work, K_NO_WAIT);
 }
 
-/* The tick has finished and its last stop has left: now take the radio. */
+/* The chime has finished and its last stop has left: now take the radio. */
 static void wake_chime_done(void)
 {
 	k_work_schedule(&g_wake_work, K_NO_WAIT);
-}
-
-/*
- * WAKE SOUNDS, split in two so neither delays the wake by more than it must.
- *
- * The full wake chime used to play before the handover, because nothing
- * reaches the controller once BLE has the radio, and it held the wake back by
- * its whole length, about 0.6 s. Now a single short tick answers the hold
- * straight away, and the chime plays once the wake has completed and the
- * controller is answering on RF again. It then means "the console is awake and
- * the controller works", which is the moment worth announcing. A wake that
- * gives up plays no chime, so silence after the tick means it failed.
- */
-static const struct puck_chime WAKE_TICK = {
-	.version = PUCK_CHIME_VERSION,
-	.count = 1,
-	.notes = { { .hz = 1109, .ms = 60, .haptic = PUCK_CHIME_CHANNEL_DEFAULT } },
-};
-
-static atomic_t g_return_chime;	/* play the wake chime when RF is back */
-
-void switch2_wake_returned(int slot)
-{
-	if (atomic_cas(&g_return_chime, 1, 0)) {
-		puck_melody_play_wake(slot, NULL);
-	}
 }
 
 void switch2_request_wake(int slot)
@@ -1135,15 +1109,13 @@ void switch2_request_wake(int slot)
 		return;
 	}
 	/*
-	 * Not while the console is already awake and reading this pad over USB.
-	 * There is nothing to wake, and a wake would take the controller off
-	 * RF for seconds in the middle of play. Once the console sleeps, the
-	 * bus suspends or the dock power-cycles the puck, and QAM works again.
+	 * Whatever the USB side looks like. This used to do nothing while a
+	 * USB host was reading this pad, to keep a stray hold from taking the
+	 * controller off RF in the middle of play. A Switch 2 keeps reading a
+	 * wired pad while it sleeps, without suspending the bus or cutting dock
+	 * power, so that refused every wake there, and a PC running Steam looks
+	 * the same. The hold is the only thing that decides.
 	 */
-	if (switch_pro_usb_console_active()) {
-		printk("wake: the console is awake and using this pad, ignoring\n");
-		return;
-	}
 	if (!g_have_host) {
 		printk("wake: no console stored, so there is nothing to wake --\n"
 		       "      register with one first ('p', then Change Grip/Order)\n");
@@ -1158,15 +1130,15 @@ void switch2_request_wake(int slot)
 	wake_timing_start();
 
 	/*
-	 * The tick plays BEFORE the handover, because once BLE has the radio
-	 * nothing reaches the controller until the wake is over. It is about
-	 * 110 ms including its stop, and it schedules the wake once its last
-	 * stop has left. See WAKE_TICK.
+	 * The chime plays BEFORE the handover, because once BLE has the radio
+	 * nothing reaches the controller until the wake is over. So it delays
+	 * the wake by its own length, about half a second, and it is the
+	 * chime that schedules the wake once its last stop has left.
+	 *
+	 * The fork split this into a short tick here and the chime after the
+	 * wake. It is one chime, up front, again: the one this has always had.
 	 */
-	atomic_set(&g_return_chime, 0);
-	if (g_cfg.wake_sound &&
-	    puck_melody_play(slot, &WAKE_TICK, puck_chime_gain(),
-			     wake_chime_done) == 0) {
+	if (g_cfg.wake_sound && puck_melody_play_wake(slot, wake_chime_done) == 0) {
 		return;
 	}
 
@@ -1201,7 +1173,6 @@ void switch2_wake_complete(void)
 		g_wake_active = false;
 		k_work_cancel_delayable(&g_wake_timeout_work);
 		wake_timing_mark(WT_RELEASE);
-		atomic_set(&g_return_chime, g_cfg.wake_sound ? 1 : 0);
 		printk("  wake done: handing the radio back to RF\n");
 		request_rf_mode();
 		return;

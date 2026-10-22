@@ -100,6 +100,8 @@ static uint32_t g_mode_chord_ms[PUCK_HID_SLOTS];
 static uint32_t g_reg_chord_ms[PUCK_HID_SLOTS];
 static bool g_mode_chord_fired[PUCK_HID_SLOTS];
 static bool g_reg_chord_fired[PUCK_HID_SLOTS];
+static uint32_t g_mouse_chord_ms[PUCK_HID_SLOTS];
+static bool g_mouse_chord_fired[PUCK_HID_SLOTS];
 static uint32_t g_replies;
 
 /*
@@ -479,6 +481,7 @@ static uint8_t build_poll(int slot, uint8_t *p)
  *   QAM held             wake a sleeping console (borrow the radio for BLE)
  *   back-4 + L3 + R3     register with a console
  *   back-4 + L1 + R1     swap the USB identity and reboot
+ *   back-4 + L2 + R2     Pro Controller 2 <-> Pro Controller + mouse, reboot
  *
  * Read off the raw Steam Controller button word before anything masks it, and
  * timed rather than counted, since the poll rate varies. Each fires once per
@@ -655,6 +658,47 @@ static void chord_check(int slot, const uint8_t *rep)
 			mode_reboot();
 		}
 	}
+
+	/*
+	 * All four back paddles + both triggers, pulled all the way: the USB
+	 * mouse.
+	 *
+	 * The Switch 2 refuses the Pro Controller 2 with a mouse beside it, but
+	 * takes the Switch 1 Pro Controller with one, so a game that wants a
+	 * mouse gets that identity. From a Pro Controller 2 this asks for the
+	 * Switch 1 one, mouse and all, until the next power-up; from that, it
+	 * goes back. A Switch 2 does not cut dock power when it sleeps, so the
+	 * mouse outlives a sleep and ends with a replug.
+	 *
+	 * Only between the two Pro Controllers. A puck set to the Switch 1 one
+	 * for good already has the mouse, and the dongle has neither.
+	 */
+	if (chord_held(b, CHORD_BACK4 | TB_L2 | TB_R2, &g_mouse_chord_ms[slot],
+		       &g_mouse_chord_fired[slot])) {
+		bool pro2_now = puck_usb_is_pro2();
+
+		if (!puck_usb_is_pro() || (!pro2_now && !g_cfg.usb_pro2)) {
+			printk("rf: slot%d back-4 + L2 + R2: no Pro Controller 2 "
+			       "to swap with, ignoring\n", slot);
+			return;
+		}
+
+		printk("rf: slot%d back-4 + L2 + R2: USB identity -> %s\n", slot,
+		       pro2_now ? "PRO CONTROLLER + mouse (until next power-up)"
+				: "PRO CONTROLLER 2");
+
+		if (switch2_store_save_usb_mode(pro2_now ? PUCK_USB_MODE_PRO1
+							 : PUCK_USB_MODE_PRO)) {
+			printk("rf: mode save FAILED: staying as we are\n");
+		} else if (g_cfg.mode_sound &&
+			   puck_melody_play_chime(pro2_now ? PUCK_CHIME_MOUSE
+							   : PUCK_CHIME_PRO,
+						  slot, mode_reboot) == 0) {
+			printk("rf: mode chime, then rebooting\n");
+		} else {
+			mode_reboot();
+		}
+	}
 }
 
 /*
@@ -797,7 +841,6 @@ static uint8_t rf_poll_slot(int slot)
 			if (rtype >= 0xF0) {
 				puck_trace_stage(TR_RF_LIVE);
 				wake_timing_mark(WT_RF_LIVE);
-				switch2_wake_returned(slot);
 				g_link_ms[slot] = k_uptime_get_32();
 				g_replies++;
 				if (rtype == 0xF1) {

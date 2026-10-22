@@ -353,7 +353,8 @@ uint8_t switch2_store_load_usb_mode(void)
 		return any_bond_stored() ? PUCK_USB_MODE_PRO
 					 : PUCK_USB_MODE_DONGLE;
 	}
-	if (v == PUCK_USB_MODE_DONGLE || v == PUCK_USB_MODE_MOUSE) {
+	if (v == PUCK_USB_MODE_DONGLE || v == PUCK_USB_MODE_MOUSE ||
+	    v == PUCK_USB_MODE_PRO1) {
 		return v;
 	}
 	return PUCK_USB_MODE_PRO;
@@ -402,11 +403,11 @@ uint8_t switch2_store_take_usb_mode(void)
 {
 	uint8_t v = switch2_store_load_usb_mode();
 
-	/* Both the dongle and the mouse are temporary excursions: one boot, then
-	 * back to being a Pro Controller.
+	/* The dongle, the mouse and the one-boot Switch 1 identity are all
+	 * temporary excursions: one boot, then back to being a Pro Controller.
 	 */
-	if ((v == PUCK_USB_MODE_DONGLE || v == PUCK_USB_MODE_MOUSE) &&
-	    g_mounted) {
+	if ((v == PUCK_USB_MODE_DONGLE || v == PUCK_USB_MODE_MOUSE ||
+	     v == PUCK_USB_MODE_PRO1) && g_mounted) {
 		nvs_delete(&fs, NVS_ID_USB_MODE);
 	}
 	return v;

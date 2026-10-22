@@ -44,10 +44,11 @@ void puck_haptic_stop(int slot, uint8_t haptic);
  * than a note: a note queued before the burst has gone out would overwrite it.
  */
 enum puck_chime_id {
-	PUCK_CHIME_WAKE,	/* a wake has completed and RF is back */
+	PUCK_CHIME_WAKE,	/* the QAM hold, before the wake */
 	PUCK_CHIME_DONGLE,	/* the mode chord, before rebooting as the dongle */
 	PUCK_CHIME_PRO,		/* the mode chord, before rebooting as Pro */
-	PUCK_CHIME_COUNT,
+	PUCK_CHIME_MOUSE,	/* the mouse chord, before rebooting with the mouse */
+	PUCK_CHIME_COUNT,	/* at most 4: the ids switch2_store.c sets aside */
 };
 
 /* 2 gave every note a haptic. Version 1 records still load: see puck_melody.c. */

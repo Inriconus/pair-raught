@@ -24,9 +24,8 @@ rumble.
 the trackpads. The puck hands its radio to BLE, wakes the console, and hands it straight back to RF.
 Waking is the point of the BLE support; it is not a general BLE controller mode.
 
-**Chimes on the controller.** A tick answers the wake button, and a short melody plays once the console is
-awake and the controller works again. Another plays before the puck reboots into a different USB identity,
-so a button held for seconds is not answered with silence. They play through the
+**Chimes on the controller.** A short melody plays before a wake, and another before the puck reboots into
+a different USB identity, so a button held for seconds is not answered with silence. They play through the
 controller's own haptics: every note's pitch, length and haptic, and the volume of all of them, are set on
 the config page, and each chime can be turned off.
 
@@ -36,8 +35,10 @@ the puck through Steam in the first place.
 
 **Or a Switch 2 Pro Controller.** Chosen on the config page, the puck presents as a Switch 2 Pro Controller
 instead, copied from a real one: the console draws it as one, and the upper back paddles (L4 and R4) become
-its GL and GR buttons. Sticks, motion with calibration, and rumble all work. It has no USB mouse and no
-serial console, since the real one has neither.
+its GL and GR buttons. Sticks, motion with calibration, and rumble all work. It has no serial console,
+since the real one has none. The console refuses one with a mouse beside it, so for a game that wants the
+trackpad mouse, hold back 4 + L2 + R2 (both triggers pulled all the way): the puck reboots as the Pro
+Controller with its mouse until it is next unplugged, and the same chord brings the Pro Controller 2 back.
 
 **Configures itself.** In dongle mode the puck appears as a small read-only USB drive holding a config
 page. Open it in Chrome or Edge and it talks back to the puck over WebSerial. Nothing to install, and no

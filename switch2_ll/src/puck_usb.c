@@ -116,7 +116,6 @@ static void usb_msg_cb(struct usbd_context *const ctx,
 	}
 	if (msg->type <= USBD_MSG_CONFIGURATION) {
 		boot_record_event((uint8_t)msg->type);
-		switch_pro_usb_bus_event((uint8_t)msg->type);
 		switch2_usb_event((uint8_t)msg->type);
 	}
 }
@@ -167,13 +166,15 @@ static void pro2_probation_fn(struct k_work *work)
 		return;
 	}
 
+	/* For one boot only. Saving usb.pro2 off here left a puck a Switch 1 Pro
+	 * Controller for good after a single refusal, with nothing to say so.
+	 */
 	printk("usb: nothing configured the Pro Controller 2 identity in %d s:\n"
-	       "     switching it off and rebooting as a Pro Controller\n",
+	       "     rebooting as a Pro Controller for one boot\n",
 	       PRO2_PROBATION_S);
 	switch2_usb_gave_up();
-	g_cfg.usb_pro2 = 0;
-	if (puck_settings_save()) {
-		printk("usb: the setting did not save; rebooting anyway\n");
+	if (switch2_store_save_usb_mode(PUCK_USB_MODE_PRO1)) {
+		printk("usb: the one-boot mode did not save; rebooting anyway\n");
 	}
 	k_sleep(K_MSEC(150));
 	sys_reboot(SYS_REBOOT_COLD);
@@ -197,16 +198,20 @@ int puck_usb_init(void)
 	 * mice but not ones bundled with a pad.
 	 */
 	bool mouse_only = (mode == PUCK_USB_MODE_MOUSE);
-	bool pro = (mode == PUCK_USB_MODE_PRO);
+	bool pro = (mode == PUCK_USB_MODE_PRO || mode == PUCK_USB_MODE_PRO1);
 	bool want_pro = pro;
 	bool want_dongle = (mode == PUCK_USB_MODE_DONGLE);
 	/* Claiming to be a Pro Controller 2 changes the whole device, not one
-	 * interface: see switch2_usb.c. It has no mouse and no console port,
-	 * because the real one has neither.
+	 * interface: see switch2_usb.c. It has no console port, because the
+	 * real one has none, and a mouse only if usb.pro2_mouse asks for one.
+	 * The mouse registers after the Pro Controller 2's class, so its
+	 * interface comes last and the console still finds the controller's
+	 * pipe first, which is the one it runs its whole startup on.
 	 */
-	bool pro2 = pro && g_cfg.usb_pro2;
+	bool pro2 = (mode == PUCK_USB_MODE_PRO) && g_cfg.usb_pro2;
 
-	bool want_mouse = (pro && !pro2) || mouse_only;
+	bool want_mouse = (pro && !pro2) || mouse_only ||
+			  (pro2 && g_cfg.usb_pro2_mouse);
 	int err;
 
 	g_is_pro = want_pro;
@@ -446,6 +451,11 @@ bool puck_usb_is_pro(void)
 	return g_is_pro;
 }
 
+bool puck_usb_is_pro2(void)
+{
+	return g_is_pro2;
+}
+
 bool puck_usb_has_dongle(void)
 {
 	return g_has_dongle;
@@ -469,6 +479,7 @@ static const char *mode_name(uint8_t m)
 	case PUCK_USB_MODE_DONGLE: return "VALVE DONGLE";
 	case PUCK_USB_MODE_PRO:    return "PRO CONTROLLER + mouse";
 	case PUCK_USB_MODE_MOUSE:  return "MOUSE ONLY";
+	case PUCK_USB_MODE_PRO1:   return "PRO CONTROLLER, one boot";
 	default:                   return "(no record)";
 	}
 }

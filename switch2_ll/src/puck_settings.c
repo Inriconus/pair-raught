@@ -223,8 +223,12 @@ void puck_settings_dump(void)
 	       g_cfg.unlock_settle, g_cfg.wake_giveup_s);
 	printk("  chords      : hold=%ums  wake hold=%ums\n",
 	       g_cfg.chord_hold_ms, g_cfg.wake_hold_ms);
-	printk("  usb         : Pro Controller%s\n",
-	       g_cfg.usb_pro2 ? " 2 (0x2069)" : " (0x2009)");
+	printk("  usb         : Pro Controller%s%s\n",
+	       g_cfg.usb_pro2 ? " 2 (0x2069)" : " (0x2009)",
+	       g_cfg.usb_pro2 && g_cfg.usb_pro2_mouse ? " with a USB mouse" : "");
+	printk("  face buttons: by %s\n",
+	       g_cfg.face_by_position ? "position (Nintendo layout)" :
+					"label");
 	printk("  mouse       : div=%u (lower is faster)  friction=%u%%\n",
 	       g_cfg.mouse_div, g_cfg.mouse_fric);
 	printk("  rumble      : %u%% of decoded amplitude\n",
@@ -321,6 +325,8 @@ static const struct cfg_field CFG_FIELDS[] = {
 	{ "chime.volume",     &g_cfg.chime_volume,     1, 0, 100 },
 	{ "chime.mode",       &g_cfg.mode_sound,       1, 0, 1 },
 	{ "usb.pro2",         &g_cfg.usb_pro2,         1, 0, 1 },
+	{ "face.position",    &g_cfg.face_by_position, 1, 0, 1 },
+	{ "usb.pro2_mouse",   &g_cfg.usb_pro2_mouse,   1, 0, 1 },
 	{ "wake.button",      &g_cfg.unlock_mask,      2, 0, 0xFFFF },
 	{ "wake.presses",     &g_cfg.unlock_presses,   1, 1, 20 },
 	{ "wake.delay",       &g_cfg.unlock_delay,     1, 0, 255 },

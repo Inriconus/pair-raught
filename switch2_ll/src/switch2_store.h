@@ -99,6 +99,14 @@ int switch2_store_clear_bond(int slot);
 #define PUCK_USB_MODE_PRO    1
 #define PUCK_USB_MODE_MOUSE  2	/* mouse ONLY. A test, see puck_usb.c */
 
+/*
+ * The Switch 1 Pro Controller for one boot, whatever usb.pro2 says. How the
+ * Pro Controller 2 identity steps aside without being switched off: its
+ * probation, and the HID request that asks for the serial console. The next
+ * power-up is a Pro Controller 2 again.
+ */
+#define PUCK_USB_MODE_PRO1   3
+
 int switch2_store_save_usb_mode(uint8_t mode);
 uint8_t switch2_store_load_usb_mode(void);
 

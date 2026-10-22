@@ -104,6 +104,15 @@ static const struct puck_note DEFAULT_PRO[] = {
 	NOTE( 831, 220),	/* G#5 */
 };
 
+/* The Pro chime with an octave on top, so it reads as "Pro Controller, and
+ * more". Going back to the Pro Controller 2 plays the plain Pro chime.
+ */
+static const struct puck_note DEFAULT_MOUSE[] = {
+	NOTE( 554,  90),	/* C#5 */
+	NOTE( 831,  90),	/* G#5 */
+	NOTE(1109, 220),	/* C#6 */
+};
+
 static const struct {
 	const char *name;
 	const struct puck_note *notes;
@@ -112,7 +121,9 @@ static const struct {
 	[PUCK_CHIME_WAKE]   = { "wake",   DEFAULT_WAKE,   ARRAY_SIZE(DEFAULT_WAKE) },
 	[PUCK_CHIME_DONGLE] = { "dongle", DEFAULT_DONGLE, ARRAY_SIZE(DEFAULT_DONGLE) },
 	[PUCK_CHIME_PRO]    = { "pro",    DEFAULT_PRO,    ARRAY_SIZE(DEFAULT_PRO) },
+	[PUCK_CHIME_MOUSE]  = { "mouse",  DEFAULT_MOUSE,  ARRAY_SIZE(DEFAULT_MOUSE) },
 };
+BUILD_ASSERT(PUCK_CHIME_COUNT <= 4, "switch2_store.c sets aside four chime ids");
 
 /*
  * Version 1 records, from before a note named its haptic, when every note

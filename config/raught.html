@@ -126,13 +126,18 @@
         reboot.</p>
       <div class="row">
         <label>Present as<div class="hint">Pro Controller 2 adds GL and GR
-          on L4 and R4, but has no USB mouse and no serial console</div></label>
+          on L4 and R4, but has no serial console</div></label>
         <div class="ctl">
           <select data-key="usb.pro2">
             <option value="0">Pro Controller</option>
             <option value="1">Pro Controller 2</option>
           </select>
         </div>
+      </div>
+      <div class="row">
+        <label>USB mouse as Pro Controller 2<div class="hint">The right trackpad
+          as a mouse. The Switch 2 has refused this; back 4 + L2 + R2 gives a mouse instead</div></label>
+        <div class="ctl"><input type="checkbox" data-key="usb.pro2_mouse"></div>
       </div>
     </section>
 
@@ -151,8 +156,8 @@
         <div class="ctl"><input type="checkbox" data-key="wake.unlock"></div>
       </div>
       <div class="row">
-        <label>Play a sound<div class="hint">A tick when the hold registers,
-          and the wake chime once the console is awake and the controller works again</div></label>
+        <label>Play a sound<div class="hint">A short chime on the controller
+          before the puck hands the radio over</div></label>
         <div class="ctl"><input type="checkbox" data-key="wake.sound"></div>
       </div>
       <div class="row">
@@ -183,7 +188,7 @@
 
     <section>
       <h2>Chimes</h2>
-      <p class="why">What the controller plays once a wake has worked, and before the
+      <p class="why">What the controller plays before a wake, and before the
         puck reboots into another USB mode from the back 4 + L1 + R1 chord. Each
         note plays on the right rumble motor unless you pick another haptic.
         Unlike the other settings, notes only save when
@@ -240,11 +245,25 @@
     </section>
 
     <section>
-      <h2>Extra buttons</h2>
+      <h2>Buttons</h2>
+      <p class="why">The Steam Controller's face buttons are laid out like an
+        Xbox controller's, so its A sits where a Nintendo controller has B.
+        They can follow the labels or the positions.</p>
+      <div class="row">
+        <label>Face buttons<div class="hint">By position, the bottom button is
+          B and the left one Y, as on a Nintendo controller</div></label>
+        <div class="ctl">
+          <select data-key="face.position">
+            <option value="0">By label</option>
+            <option value="1">By position</option>
+          </select>
+        </div>
+      </div>
       <p class="why">The Pro Controller has no back paddles and no QAM button,
         so each one stands in for a button it does have. By default the upper
         paddles are L and R, the lower ones click the sticks, and QAM is
-        Capture.</p>
+        Capture. As a Pro Controller 2, the upper paddles are its GL and GR
+        instead.</p>
       <div class="row">
         <label>Back paddle L4<div class="hint">Upper left</div></label>
         <div class="ctl"><select data-key="map.l4" data-targets></select></div>
@@ -272,8 +291,9 @@
       <p class="why">How the pad looks on the console's controller screen. A
         Pro Controller gets two colors: measured on a Switch 2, the console
         takes the body and the buttons and ignores anything else, so the grips
-        follow the body. It reads them once, during its handshake, so unplug
-        and replug the puck to see a change.</p>
+        follow the body. As a Pro Controller 2, colors you have never changed
+        are a real one's stock colors. The console reads them once, during its
+        handshake, so unplug and replug the puck to see a change.</p>
       <div class="padwrap">
         <svg class="padview" viewBox="59.9 127.6 81.1 56.4" role="img"
              aria-label="Preview of the colors on a controller">
@@ -323,7 +343,8 @@
         <div class="ctl" data-slider="rumble.strength"></div>
       </div>
       <div class="row">
-        <label>Chord hold<div class="hint">ms. Steam+Y powers off, back 4 + L1 + R1 switches mode</div></label>
+        <label>Chord hold<div class="hint">ms. Steam+Y powers off, back 4 + L1 + R1 switches mode,
+          back 4 + L2 + R2 swaps the Pro Controller 2 for the Pro Controller with a mouse</div></label>
         <div class="ctl" data-slider="chord.hold_ms" data-step="50"></div>
       </div>
     </section>
@@ -475,9 +496,10 @@
     for (const el of document.querySelectorAll('[data-color]')) {
       const k = el.dataset.color;
       if (v[k + '.r'] === undefined) { continue; }
-      el.value = '#' + hex2(+v[k + '.r']) + hex2(+v[k + '.g']) +
-                 hex2(+v[k + '.b']);
+      colorStored[k] = '#' + hex2(+v[k + '.r']) + hex2(+v[k + '.g']) +
+                       hex2(+v[k + '.b']);
     }
+    showColors();
 
     $('#fw').textContent = 'Settings format version ' + (v.version || '?') +
                            ' · changes save immediately';
@@ -497,24 +519,62 @@
         await load();
       } else {
         setStatus('Saved ' + key, 'ok');
+        if (key === 'usb.pro2') { showColors(); }
       }
     } catch (e) {
       setStatus(String(e.message || e), 'bad');
     }
   }
 
-  /* A colour is three settings; send all three, then report once. */
+  /*
+   * COLORS NEVER CHANGED, AS A PRO CONTROLLER 2. The stored defaults are the
+   * Switch 1 Pro Controller's, and the firmware serves a Pro Controller 2's
+   * stock colors in their place while both are still at those defaults
+   * (switch2_usb.c, ns2_colors_untouched). The pickers show what the console
+   * will get, so they follow the same rule.
+   */
+  const COLOR_DEFAULTS = { 'color.body': '#323232', 'color.buttons': '#e6e6e6' };
+  const PRO2_STOCK = { 'color.body': '#232323', 'color.buttons': '#a0a0a0' };
+  const colorStored = {};
+  let showingStock = false;
+
+  function showColors() {
+    const id = document.querySelector('[data-key="usb.pro2"]');
+    const untouched = Object.keys(COLOR_DEFAULTS).every(
+      k => (colorStored[k] || '').toLowerCase() === COLOR_DEFAULTS[k]);
+    showingStock = !!id && id.value === '1' && untouched;
+    for (const el of document.querySelectorAll('[data-color]')) {
+      const k = el.dataset.color;
+      const shown = showingStock ? PRO2_STOCK[k] : colorStored[k];
+      if (shown) { el.value = shown; }
+    }
+    paintPad();
+  }
+
+  /*
+   * A colour is three settings; send all three, then report once. While the
+   * pickers show the Pro Controller 2's stock colors, a change saves both, so
+   * what is stored is what is shown: saving only the one changed would bring
+   * back a Switch 1 default for the other.
+   */
   async function changeColor(el) {
-    const k = el.dataset.color;
-    const m = el.value.match(/^#(..)(..)(..)$/);
-    if (!m) { return; }
+    const els = showingStock ? [...document.querySelectorAll('[data-color]')]
+                             : [el];
     try {
-      for (const [i, part] of ['r', 'g', 'b'].entries()) {
-        const r = await send('set ' + k + '.' + part + ' ' +
-                             parseInt(m[i + 1], 16));
-        if (r.error) { setStatus(r.error, 'bad'); return; }
+      for (const one of els) {
+        const k = one.dataset.color;
+        const m = one.value.match(/^#(..)(..)(..)$/);
+        if (!m) { continue; }
+        for (const [i, part] of ['r', 'g', 'b'].entries()) {
+          const r = await send('set ' + k + '.' + part + ' ' +
+                               parseInt(m[i + 1], 16));
+          if (r.error) { setStatus(r.error, 'bad'); return; }
+        }
+        colorStored[k] = one.value.toLowerCase();
       }
-      setStatus('Saved ' + k + ' · replug the puck to see it', 'ok');
+      setStatus('Saved ' + el.dataset.color + ' · replug the puck to see it',
+                'ok');
+      showColors();
     } catch (e) {
       setStatus(String(e.message || e), 'bad');
     }
@@ -530,6 +590,7 @@
   const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
   const CHIME_LABELS = {
     wake: 'Wake', dongle: 'To Steam dongle', pro: 'To Pro Controller',
+    mouse: 'To Pro Controller + mouse',
   };
   const CHANNEL_LABELS = {
     0: 'Left trackpad', 1: 'Right trackpad', 3: 'Left rumble', 4: 'Right rumble',

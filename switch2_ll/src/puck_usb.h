@@ -23,6 +23,11 @@ int puck_usb_init(void);
  */
 bool puck_usb_is_pro(void);
 
+/* True if THIS boot came up as the Pro Controller 2, rather than the Switch 1
+ * one. Implies puck_usb_is_pro().
+ */
+bool puck_usb_is_pro2(void);
+
 /* True if this boot brought up the four Valve dongle interfaces (DONGLE and
  * COMBO). Gate anything that sends to Steam on this.
  */

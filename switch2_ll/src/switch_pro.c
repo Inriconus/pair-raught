@@ -98,6 +98,7 @@ static uint32_t pro_buttons(const struct puck_input *in, bool *gl, bool *gr)
 	 *
 	 *   back-4 + L3 + R3   register with a console      guarded below
 	 *   back-4 + L1 + R1   swap the USB identity        guarded below
+	 *   back-4 + L2 + R2   the USB mouse identity       guarded below
 	 *   Steam + Y          power the controller off     Y guarded below;
 	 *                                                   HOME waits for the
 	 *                                                   release, see above
@@ -105,7 +106,7 @@ static uint32_t pro_buttons(const struct puck_input *in, bool *gl, bool *gr)
 	 *                                                   see the note at the
 	 *                                                   paddle mappings
 	 *
-	 * The first two share the four-paddle hold, so they also suppress the
+	 * The first three share the four-paddle hold, so they also suppress the
 	 * face and d-pad buttons: a paddle mapped to A would otherwise put A
 	 * straight back, because holding the paddles IS the chord.
 	 */
@@ -115,11 +116,12 @@ static uint32_t pro_buttons(const struct puck_input *in, bool *gl, bool *gr)
 	if (back4) {
 		b &= ~(uint32_t)(TB_A | TB_B | TB_X | TB_Y | TB_DUP | TB_DDN |
 				 TB_DLF | TB_DRT |
-				 /* The bits these two chords are MADE OF, or
+				 /* The bits these chords are MADE OF, or
 				  * holding one clicks both sticks or both
 				  * bumpers at the console for two seconds.
 				  */
-				 TB_L3 | TB_R3 | TB_LB | TB_RB);
+				 TB_L3 | TB_R3 | TB_LB | TB_RB |
+				 TB_L2 | TB_R2);
 	}
 
 	if (poweroff) {
@@ -131,21 +133,45 @@ static uint32_t pro_buttons(const struct puck_input *in, bool *gl, bool *gr)
 		b &= ~(uint32_t)TB_Y;
 	}
 
-	/* Face buttons, straight through: the Steam Controller's A is the
-	 * console's A. Swapping A/B and X/Y for the Nintendo layout would belong
-	 * with the other mappings on the config page, which does not offer it.
+	/*
+	 * Face buttons, by label or by position, the setting face.position.
+	 * The Steam Controller has the Xbox layout (A bottom, B right, X left,
+	 * Y top) and a Nintendo controller its own (B bottom, A right, Y left,
+	 * X top). By label, the Steam Controller's A is the console's A, as
+	 * it always was here. By position, each button does what the button
+	 * in the same place on a Pro Controller does, and the console's own
+	 * A/B swap cannot get X and Y there. Mapping by position is from
+	 * Arianne Orpilla's fork, which made it the only behavior.
+	 *
+	 *   by position:  Steam A (bottom) -> B     Steam B (right) -> A
+	 *                 Steam X (left)   -> Y     Steam Y (top)   -> X
 	 */
-	if (b & TB_A) {
-		jc |= JC_BTN_A;
-	}
-	if (b & TB_B) {
-		jc |= JC_BTN_B;
-	}
-	if (b & TB_X) {
-		jc |= JC_BTN_X;
-	}
-	if (b & TB_Y) {
-		jc |= JC_BTN_Y;
+	if (g_cfg.face_by_position) {
+		if (b & TB_A) {
+			jc |= JC_BTN_B;
+		}
+		if (b & TB_B) {
+			jc |= JC_BTN_A;
+		}
+		if (b & TB_X) {
+			jc |= JC_BTN_Y;
+		}
+		if (b & TB_Y) {
+			jc |= JC_BTN_X;
+		}
+	} else {
+		if (b & TB_A) {
+			jc |= JC_BTN_A;
+		}
+		if (b & TB_B) {
+			jc |= JC_BTN_B;
+		}
+		if (b & TB_X) {
+			jc |= JC_BTN_X;
+		}
+		if (b & TB_Y) {
+			jc |= JC_BTN_Y;
+		}
 	}
 
 	/* Shoulders. */
@@ -159,12 +185,14 @@ static uint32_t pro_buttons(const struct puck_input *in, bool *gl, bool *gr)
 	/*
 	 * Triggers: the Pro Controller's ZL/ZR are DIGITAL, so an analog pull
 	 * past the threshold counts, and so does the controller's own
-	 * full-pull digital bit.
+	 * full-pull digital bit. Neither while the four paddles are held: the
+	 * triggers are part of the mouse chord, and the analog pull would
+	 * bring ZL and ZR straight back.
 	 */
-	if (in->lt >= TRIG_ON || (b & TB_L2)) {
+	if (!back4 && (in->lt >= TRIG_ON || (b & TB_L2))) {
 		jc |= JC_BTN_ZL;
 	}
-	if (in->rt >= TRIG_ON || (b & TB_R2)) {
+	if (!back4 && (in->rt >= TRIG_ON || (b & TB_R2))) {
 		jc |= JC_BTN_ZR;
 	}
 

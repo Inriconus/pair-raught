@@ -241,9 +241,8 @@ static void ns2_pro1_fn(struct k_work *work)
 {
 	ARG_UNUSED(work);
 
-	printk("usb: asked over HID to come back as a Pro Controller\n");
-	g_cfg.usb_pro2 = 0;
-	puck_settings_save();
+	printk("usb: asked over HID to come back as a Pro Controller, one boot\n");
+	switch2_store_save_usb_mode(PUCK_USB_MODE_PRO1);
 	k_sleep(K_MSEC(150));
 	sys_reboot(SYS_REBOOT_COLD);
 }
@@ -759,6 +758,17 @@ static uint8_t ns2_flash_read(uint32_t addr, uint8_t *out, uint8_t len)
 	return 0;
 }
 
+/* Body and buttons still at the shared defaults, puck_settings_defaults(). */
+static bool ns2_colors_untouched(void)
+{
+	for (unsigned k = 0; k < 3; k++) {
+		if (g_cfg.col_body[k] != 0x32 || g_cfg.col_buttons[k] != 0xE6) {
+			return false;
+		}
+	}
+	return true;
+}
+
 static void ns2_identity_block(uint8_t *info, uint8_t len)
 {
 	const uint8_t *addr = puck_addr();
@@ -794,11 +804,17 @@ static void ns2_identity_block(uint8_t *info, uint8_t len)
 	/*
 	 * Body and buttons are the configured ones. Highlight and grip keep
 	 * the stock block's values: the console draws the controller from
-	 * these four, and while highlight and grip were set to the body color
-	 * it drew one with no sticks on it. Whether that was the cause is
-	 * still to be seen.
+	 * these four, and with highlight and grip set to the body color it
+	 * drew one with no sticks on it. Stock values brought them back.
+	 *
+	 * COLORS NEVER CHANGED read as this identity's own stock ones. The
+	 * defaults (body 32, buttons E6) are the Switch 1 Pro Controller's,
+	 * where both identities share the setting, so left alone they would
+	 * dress a Pro Controller 2 as the older pad. A real one is body 23,
+	 * buttons A0, which is what NS2_INFO_BLOCK already carries. Colors
+	 * someone picked are used as they are. The config page shows the same.
 	 */
-	if (len >= NS2_INFO_COLORS + 12) {
+	if (len >= NS2_INFO_COLORS + 12 && !ns2_colors_untouched()) {
 		memcpy(&info[NS2_INFO_COLORS + 0], g_cfg.col_body, 3);
 		memcpy(&info[NS2_INFO_COLORS + 3], g_cfg.col_buttons, 3);
 	}

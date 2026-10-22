@@ -36,8 +36,15 @@
  *
  * 8 added no fields. It maps the back paddles and QAM by default, and fills
  * any of them still unmapped in an older record.
+ *
+ * 9 added face_by_position, out of reserved[]. Zero, by label, is both the
+ * default and what an older record reads, so there is no migration.
+ *
+ * 10 added usb_pro2_mouse, the last reserved byte. Zero, off, is both the
+ * default and what an older record reads. The next field grows the record,
+ * which needs a load that accepts the shorter one.
  */
-#define PUCK_SETTINGS_VERSION 8
+#define PUCK_SETTINGS_VERSION 10
 
 struct puck_settings {
 	uint8_t version;
@@ -108,7 +115,29 @@ struct puck_settings {
 	 */
 	uint8_t usb_pro2;
 
-	uint8_t reserved[2];
+	/*
+	 * --- version 9 ----------------------------------------------------
+	 *
+	 * How the Steam Controller's face buttons reach the console. 0, BY
+	 * LABEL: its A is the console's A, the way this has always worked. 1,
+	 * BY POSITION: each button does what the button in the same place on
+	 * a Nintendo controller does, so the bottom one is B and the left one
+	 * Y. The Steam Controller uses the Xbox layout, so the two disagree on
+	 * all four.
+	 */
+	uint8_t face_by_position;
+
+	/*
+	 * --- version 10 ---------------------------------------------------
+	 *
+	 * 1 = the Pro Controller 2 identity also carries the trackpad USB
+	 * mouse the Switch 1 one has. Off by default: the identity is a copy
+	 * of a real Pro Controller 2, which has no mouse, and the console was
+	 * particular about it. On, it is the whole controller plus a mouse in
+	 * games that take one, such as Factorio. Not the Joy-Con mouse, which
+	 * no Pro Controller identity can carry.
+	 */
+	uint8_t usb_pro2_mouse;
 };
 
 /* The live settings. Read freely; change through puck_settings_save(). */
