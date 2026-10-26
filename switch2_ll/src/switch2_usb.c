@@ -61,20 +61,22 @@
 #include "ns2_motion.h"
 #include "puck_input.h"
 #include "switch_pro.h"
+#include "switch_pro_usb.h"
 #include "rf_link.h"
+#include "puck_wake_timing.h"
 
 #define NS2_EP_MPS	64
 
 /* --- what the host did -------------------------------------------------- */
 
-#define NS2_SEEN_VERSION	12
+#define NS2_SEEN_VERSION	13
 #define NS2_SETUP_SLOTS		6
 #define NS2_ALT_SLOTS		4
 #define NS2_BULK_SLOTS		12
 #define NS2_BULK_KEEP		16
 #define NS2_VREQ_SLOTS		4
 #define NS2_FLASH_SLOTS		8
-#define NS2_SEQ_SLOTS		48
+#define NS2_SEQ_SLOTS		80
 
 struct ns2_seen {
 	uint8_t version;
@@ -127,9 +129,96 @@ struct ns2_seen {
 	 */
 	uint8_t n_seq;
 	uint8_t seq[NS2_SEQ_SLOTS][3];
+	/* The Joy-Con test, see g_jc: how many times the model switched, and
+	 * the counters as they stood at the first switch, so what the console
+	 * did after it is the difference. Each switch is in seq[] as EE/EE and
+	 * the new model's report id, 08 or 09, while there is room.
+	 */
+	uint8_t switches;
+	uint8_t sw_seq;
+	uint8_t sw_reset;
+	uint8_t sw_cfg;
+	uint8_t sw_setup;
+	uint8_t sw_alt;
+	uint8_t sw_vreq;
+	uint8_t sw_flash;
+	uint16_t in_after;		/* input reports taken since the first */
 };
 
 static struct ns2_seen g_now = { .version = NS2_SEEN_VERSION };
+
+/*
+ * THE RIGHT JOY-CON, A TEST. Set, this device answers everything that
+ * names the model as a right Joy-Con 2: the identity reply, the info block,
+ * the flash pages and the firmware info. The console decides the model
+ * from those once per connection, and for a Joy-Con turns on the mouse
+ * (features 0x37, where a Pro Controller 2 gets 0x27). Its report is the
+ * Joy-Con's 0x08, the mouse pose while the right pad is in use.
+ *
+ * What the tests so far settled: changing the model mid-connection changes
+ * how the console decodes buttons but never the model it registered, and
+ * games go by the model, a lone right Joy-Con being half a pair to them.
+ * So the switch is a new connection: see puck_usb_reattach(), and
+ * switch2_usb_touch() for what asks for one.
+ */
+static bool g_jc;
+
+static void ns2_mark_switch(uint8_t id);
+
+void switch2_usb_set_jc(bool jc)
+{
+	if (jc != g_jc && g_now.configured) {
+		ns2_mark_switch(jc ? 0x08 : 0x09);
+	}
+	g_jc = jc;
+}
+
+/*
+ * WHICH MODEL THE THUMBS ASK FOR, from the RF thread. Both thumbs on the
+ * sticks is the Pro Controller 2; the right thumb on the trackpad is the
+ * Joy-Con and its mouse. Each must hold NS2_TOUCH_MS, and anything else,
+ * a thumb on the face buttons included, leaves the model as it is. After a
+ * switch the next waits NS2_SWITCH_GAP_MS, so a thumb sliding from the pad
+ * to the stick cannot flap the connection.
+ */
+#define NS2_TOUCH_MS		150u
+#define NS2_SWITCH_GAP_MS	500u
+
+void switch2_usb_touch(uint32_t b)
+{
+	static uint32_t since, last_switch;
+	uint32_t now = k_uptime_get_32();
+	bool pro = (b & (TB_LSTICKT | TB_RSTICKT)) == (TB_LSTICKT | TB_RSTICKT);
+	bool jc = (b & TB_RPADT) != 0;
+
+	if (pro == jc || jc == g_jc) {
+		since = 0;
+		return;
+	}
+	if (last_switch && now - last_switch < NS2_SWITCH_GAP_MS) {
+		return;
+	}
+	if (!since) {
+		since = now ? now : 1;
+		return;
+	}
+	if (now - since < NS2_TOUCH_MS) {
+		return;
+	}
+
+	since = 0;
+	last_switch = now;
+	printk("usb: thumbs ask for %s\n",
+	       jc ? "the right Joy-Con" : "the Pro Controller 2");
+	puck_usb_reattach(jc);
+}
+
+bool switch2_usb_jc(void)
+{
+	return g_jc;
+}
+
+#define NS2_SEQ_MARK	0xEE
 
 static inline void bump(uint8_t *n)
 {
@@ -167,6 +256,30 @@ static void ns2_save_now(void)
 {
 	k_work_cancel_delayable(&ns2_save_work);
 	switch2_store_save_ns2(&g_now, sizeof(g_now));
+}
+
+/* The report switched to `id`: mark it, and keep the counters at the first. */
+static void ns2_mark_switch(uint8_t id)
+{
+	if (!g_now.switches) {
+		g_now.sw_seq = g_now.n_seq;
+		g_now.sw_reset = g_now.n_reset;
+		g_now.sw_cfg = g_now.configured;
+		g_now.sw_setup = g_now.n_setup;
+		g_now.sw_alt = g_now.n_alt;
+		g_now.sw_vreq = g_now.n_vreq;
+		g_now.sw_flash = g_now.n_flash;
+		g_now.in_after = 0;
+	}
+	bump(&g_now.switches);
+	if (g_now.n_seq < NS2_SEQ_SLOTS) {
+		uint8_t *q = g_now.seq[g_now.n_seq++];
+
+		q[0] = NS2_SEQ_MARK;
+		q[1] = NS2_SEQ_MARK;
+		q[2] = id;
+	}
+	ns2_save();
 }
 
 static bool seen_active(const struct ns2_seen *s)
@@ -499,11 +612,29 @@ static void ns2_print(const char *what, const struct ns2_seen *s)
 	for (unsigned i = 0; i < s->n_seq && i < NS2_SEQ_SLOTS; i += 8) {
 		snprintk(line, sizeof(line), "      order %2u:", i + 1);
 		for (unsigned j = i; j < i + 8 && j < s->n_seq; j++) {
+			if (s->seq[j][0] == NS2_SEQ_MARK &&
+			    s->seq[j][1] == NS2_SEQ_MARK) {
+				snprintk(line + strlen(line),
+					 sizeof(line) - strlen(line), " [->%02X]",
+					 s->seq[j][2]);
+				continue;
+			}
 			snprintk(line + strlen(line), sizeof(line) - strlen(line),
 				 " %02X/%02X:%02X", s->seq[j][0], s->seq[j][1],
 				 s->seq[j][2]);
 		}
 		printk("%s\n", line);
+	}
+
+	if (s->switches) {
+		printk("      model switches=%u, since the first: commands=%u "
+		       "rst=%u cfg=%u setup=%u alt=%u vreq=%u flash=%u in=%u%s\n",
+		       s->switches, s->n_seq - s->sw_seq,
+		       s->n_reset - s->sw_reset, s->configured - s->sw_cfg,
+		       s->n_setup - s->sw_setup, s->n_alt - s->sw_alt,
+		       s->n_vreq - s->sw_vreq, s->n_flash - s->sw_flash,
+		       s->in_after,
+		       s->n_seq >= NS2_SEQ_SLOTS ? "  (command log full)" : "");
 	}
 
 	if (s->n_intr) {
@@ -600,6 +731,10 @@ void switch2_usb_dump(void)
 #define NS2_VREQ_IDENTITY	0x03
 #define NS2_VREQ_STATE		0x02
 #define NS2_VREQ_ACK		0x04
+
+/* The right Joy-Con's answers, served for the g_jc test. See ns2_vreq_fill(). */
+static uint8_t g_vreq_identity_jc[64];
+static uint8_t g_vreq_state_jc[16];
 
 static uint8_t g_vreq_identity[64] = {
 	0x01, 0x00,
@@ -738,6 +873,13 @@ static uint8_t ns2_flash_read(uint32_t addr, uint8_t *out, uint8_t len)
 		return n;
 	}
 
+	/* For the g_jc test, the Joy-Con's pages are the BLE side's, which
+	 * switch2_memory_build() serves when this finds nothing.
+	 */
+	if (g_jc) {
+		return 0;
+	}
+
 	for (unsigned i = 0; i < ARRAY_SIZE(NS2_FLASH); i++) {
 		uint8_t n;
 
@@ -772,6 +914,14 @@ static bool ns2_colors_untouched(void)
 static void ns2_identity_block(uint8_t *info, uint8_t len)
 {
 	const uint8_t *addr = puck_addr();
+
+	/* For the g_jc test, a right Joy-Con: the block the BLE side serves as one,
+	 * whole, which a console has registered the puck with before.
+	 */
+	if (g_jc) {
+		switch2_memory_build(NS2_ADDR_CONTROLLER_INFO, info, len);
+		return;
+	}
 
 	/* A real Pro Controller 2's block, rather than the Joy-Con one the
 	 * BLE side serves: the model bytes and the serial's prefix belong to
@@ -835,6 +985,17 @@ static void ns2_vreq_fill(void)
 	 * puck_addr(), so the console was told two different controllers.
 	 */
 	memcpy(&g_vreq_state[10], puck_addr(), 6);
+
+	/* The same two answers as a right Joy-Con gives them, for g_jc:
+	 * all of its block, product and model bytes included, and the
+	 * firmware its 10/01 answer names, 2.1.4.
+	 */
+	switch2_memory_build(NS2_ADDR_CONTROLLER_INFO, g_vreq_identity_jc,
+			     sizeof(g_vreq_identity_jc));
+	memcpy(g_vreq_state_jc, g_vreq_state, sizeof(g_vreq_state_jc));
+	g_vreq_state_jc[0] = 0x02;
+	g_vreq_state_jc[1] = 0x01;
+	g_vreq_state_jc[2] = 0x04;
 }
 
 static int ns2_vreq_to_host(const struct usbd_context *const ctx,
@@ -848,11 +1009,11 @@ static int ns2_vreq_to_host(const struct usbd_context *const ctx,
 
 	switch (setup->bRequest) {
 	case NS2_VREQ_IDENTITY:
-		src = g_vreq_identity;
+		src = g_jc ? g_vreq_identity_jc : g_vreq_identity;
 		len = sizeof(g_vreq_identity);
 		break;
 	case NS2_VREQ_STATE:
-		src = g_vreq_state;
+		src = g_jc ? g_vreq_state_jc : g_vreq_state;
 		len = sizeof(g_vreq_state);
 		break;
 	default:
@@ -1051,6 +1212,8 @@ static uint8_t g_features;
  * axes into three bytes, but the values come from ns2_axis(), in the
  * captured controller's coordinates rather than centered on 2048.
  */
+static uint16_t jc_axis(int16_t v);
+
 static void ns2_live_input(uint8_t *report)
 {
 	struct puck_input in;
@@ -1071,10 +1234,18 @@ static void ns2_live_input(uint8_t *report)
 	}
 
 	jc = switch_pro_buttons_grips(&in, &gl, &gr);
-	lx = ns2_axis(in.lx, 0);
-	ly = ns2_axis(in.ly, 1);
-	rx = ns2_axis(in.rx, 2);
-	ry = ns2_axis(in.ry, 3);
+	if (g_jc) {
+		/* The console read the Joy-Con's pages: centers of 2048 */
+		lx = jc_axis(in.lx);
+		ly = jc_axis(in.ly);
+		rx = jc_axis(in.rx);
+		ry = jc_axis(in.ry);
+	} else {
+		lx = ns2_axis(in.lx, 0);
+		ly = ns2_axis(in.ly, 1);
+		rx = ns2_axis(in.rx, 2);
+		ry = ns2_axis(in.ry, 3);
+	}
 
 	report[3] = (uint8_t)(
 		((jc & JC_BTN_B) ? 0x01 : 0) |
@@ -1158,12 +1329,26 @@ static void ns2_put_bits(uint8_t *m, unsigned lsb, unsigned width,
 	}
 }
 
-static void ns2_motion(uint8_t *m)
+/*
+ * A stream's running state: when it last reported, and its gyro totals,
+ * which belong to the reports they go out in. One stream today, the USB
+ * reports; the dual test's BLE left Joy-Con builds its own packed motion
+ * (switch2_gatt.c, left_motion()).
+ */
+struct ns2_imu {
+	uint32_t last_ms;
+	uint32_t gyro[3];
+};
+
+static struct ns2_imu g_imu_usb;
+
+/* mouse_pose: lying on the rail side and still, the Joy-Con's mouse mode. */
+static void ns2_motion(uint8_t *m, bool mouse_pose, struct ns2_imu *st)
 {
-	static uint32_t last_ms, gyro[3];
+	uint32_t *gyro = st->gyro;
 	struct puck_input in;
 	uint32_t now = k_uptime_get_32();
-	uint32_t dt = last_ms ? now - last_ms : NS2_IN_PERIOD_MS;
+	uint32_t dt = st->last_ms ? now - st->last_ms : NS2_IN_PERIOD_MS;
 	int32_t a[3] = { 0, 0, 4096 };	/* flat and still when nothing is paired */
 	int32_t g[3] = { 0, 0, 0 };
 
@@ -1171,13 +1356,21 @@ static void ns2_motion(uint8_t *m)
 	 * is three bits wide. A real controller reports every 4 ms, we report
 	 * every 8, so the field saturates and the totals must not.
 	 */
-	last_ms = now;
+	st->last_ms = now;
 	dt = CLAMP(dt, 1u, 50u);
 
 	memcpy(m, NS2_MOTION[0], NS2_MOTION_LEN);
 
-	if (rf_link_slot_live(0) && puck_input_get(0, &in)) {
-		/* the Switch 1 identity's frame, at its scale */
+	if (mouse_pose) {
+		a[0] = 4096;
+		a[2] = 0;
+	} else if (!puck_usb_is_dual() && rf_link_slot_live(0) &&
+		   puck_input_get(0, &in)) {
+		/* In the dual test the motion is the left Joy-Con's, over
+		 * BLE, and this right one lies flat and still.
+		 *
+		 * The Switch 1 identity's frame, at its scale.
+		 */
 		int32_t ax1 = in.ay / 4, ay1 = -(int32_t)in.ax / 4;
 		int32_t az1 = in.az / 4;
 		int32_t gx1 = in.gy, gy1 = -(int32_t)in.gx, gz1 = in.gz;
@@ -1204,18 +1397,219 @@ static void ns2_motion(uint8_t *m)
 	sys_put_le32((uint32_t)(a[2] * 65536), &m[24]);
 }
 
+/*
+ * ns2_motion()'s frame and scale, 4096 to the g, turned about X by the
+ * angle the Steam Controller rests at on its grips: 10.2 degrees,
+ * atan2(2908, 16090) off its own reading lying on a desk. A Joy-Con
+ * there lies flat, and the console's motion calibration waits for a
+ * flat one; tilted by those 10 degrees it never starts.
+ *
+ * The cos and sin of that angle, in Q15.
+ */
+#define REST_COS 32246
+#define REST_SIN 5826
+
+static int32_t rest_y(int32_t y, int32_t z)
+{
+	return (y * REST_COS + z * REST_SIN) >> 15;
+}
+
+static int32_t rest_z(int32_t y, int32_t z)
+{
+	return (z * REST_COS - y * REST_SIN) >> 15;
+}
+
+bool switch2_motion_left_samples(int16_t a[3][3], int16_t g[3][3])
+{
+	struct puck_imu s[3];
+
+	if (!rf_link_slot_live(0) || puck_input_imu_recent(0, s, 3) < 3) {
+		return false;
+	}
+	for (int i = 0; i < 3; i++) {
+		const struct puck_imu *p = &s[2 - i];	/* oldest first */
+
+		a[i][0] = (int16_t)(p->ax / 4);
+		a[i][1] = (int16_t)(rest_y(p->ay, p->az) / 4);
+		a[i][2] = (int16_t)(rest_z(p->ay, p->az) / 4);
+		g[i][0] = p->gx;
+		g[i][1] = (int16_t)rest_y(p->gy, p->gz);
+		g[i][2] = (int16_t)rest_z(p->gy, p->gz);
+	}
+	return true;
+}
+
+/*
+ * A RIGHT JOY-CON'S REPORT 0x08, for the g_jc test. From the branch, where
+ * a right Joy-Con identity drew the console's cursor with exactly this:
+ *
+ *   [1] counter  [2] power  [3] Stick Plus ZR R X Y A B  [4] SL SR . C . . . Home
+ *   [5] 0x07  [6..8] stick  [9] flags  [10..13] mouse X, Y  [14] surface
+ *   [15] NFC  [16] motion length  [17..] motion
+ *
+ * From the Steam Controller: the right stick, RB and RT as R and ZR, LB and
+ * LT as SL and SR, Capture as C. The left trackpad drives the stick while
+ * touched, the stick being the scroll wheel in mouse mode. The right
+ * trackpad is the mouse, its clicks ZR and R.
+ *
+ * PUT DOWN AND PICKED UP. A real Joy-Con used as a mouse lies on its rail
+ * side, and its optical sensor reads a surface, 15 to 35, where held in
+ * the hand it reads 0xFF, lifted. Both say so while the right pad is in
+ * use, and neither otherwise, so the stick and motion are real then.
+ * Holding the surface reading always, a game that had left mouse mode when
+ * the pose changed (Star Fox) never saw the Joy-Con put down again and
+ * never went back to it.
+ *
+ * In use: touched, or lifted less than JC_MOUSE_TAIL_MS ago, so a flick's
+ * glide and a click between swipes still land. A thumb on the right stick
+ * ends it at once, as picking the Joy-Con up would.
+ */
+#define JC_MOUSE_TAIL_MS	1500
+
+static uint16_t jc_axis(int16_t v)
+{
+	int32_t c = 2048 + ((int32_t)v * NS2_STICK_REACH) / 32768;
+
+	return (uint16_t)CLAMP(c, 0, 4095);
+}
+
+static void jc_build_report(uint8_t *report, bool pose)
+{
+	struct puck_input in;
+	bool live = rf_link_slot_live(0) && puck_input_get(0, &in);
+	uint16_t x = 2048, y = 2048;
+
+	memset(report, 0, 64);
+	report[0] = 0x08;
+	report[1] = g_report_seq++;
+	report[2] = 0x23;		/* on USB power, as the Pro reports */
+	report[5] = 0x07;
+	report[9] = (g_features & NS2_FEATURE_MOTION) ? 0x38 : 0x30;
+	report[14] = 0xFF;		/* the mouse, lifted: nothing paired */
+
+	switch_pro_home_update(live ? &in : NULL);
+
+	if (live) {
+		uint32_t jc = switch_pro_buttons(&in);
+		int dx, dy;
+		uint8_t clicks;
+
+		report[3] = (uint8_t)(
+			((jc & JC_BTN_B) ? 0x01 : 0) |
+			((jc & JC_BTN_A) ? 0x02 : 0) |
+			((jc & JC_BTN_Y) ? 0x04 : 0) |
+			((jc & JC_BTN_X) ? 0x08 : 0) |
+			((jc & JC_BTN_R) ? 0x10 : 0) |
+			((jc & JC_BTN_ZR) ? 0x20 : 0) |
+			((jc & JC_BTN_PLUS) ? 0x40 : 0) |
+			((jc & JC_BTN_RSTICK) ? 0x80 : 0));
+		report[4] = (uint8_t)((jc & JC_BTN_HOME) ? 0x01 : 0);
+		/* Alone, the right Joy-Con borrows LB, LT and Capture for SL,
+		 * SR and C. In the dual test's pair they are the left one's.
+		 */
+		if (!puck_usb_is_dual()) {
+			report[4] |= (uint8_t)(
+				((jc & JC_BTN_CAPTURE) ? 0x10 : 0) |
+				((jc & JC_BTN_ZL) ? 0x40 : 0) |	/* SR */
+				((jc & JC_BTN_L) ? 0x80 : 0));	/* SL */
+		}
+
+		if (in.buttons & TB_LPADT) {
+			x = jc_axis(in.lpx);
+			y = jc_axis(in.lpy);
+		} else {
+			x = jc_axis(in.rx);
+			y = jc_axis(in.ry);
+		}
+
+		clicks = switch_pro_mouse_step(&dx, &dy);
+		sys_put_le16((uint16_t)(int16_t)dx, &report[10]);
+		sys_put_le16((uint16_t)(int16_t)dy, &report[12]);
+		report[14] = pose ? 0x14 : 0xFF;	/* on a surface, or lifted */
+		if (clicks & 0x01) {
+			report[3] |= 0x20;	/* ZR */
+		}
+		if (clicks & 0x02) {
+			report[3] |= 0x10;	/* R */
+		}
+	}
+
+	report[6] = (uint8_t)(x & 0xFF);
+	report[7] = (uint8_t)(((y & 0x0F) << 4) | ((x >> 8) & 0x0F));
+	report[8] = (uint8_t)((y >> 4) & 0xFF);
+
+	if (g_features & NS2_FEATURE_IMU) {
+		report[16] = NS2_MOTION_LEN;
+		ns2_motion(&report[17], pose, &g_imu_usb);
+	}
+}
+
+/* For the g_jc test: whether the right trackpad is in use, see above. */
+static bool jc_mousing(void)
+{
+	static uint32_t last_touch;
+	struct puck_input in;
+	uint32_t now = k_uptime_get_32();
+
+	if (rf_link_slot_live(0) && puck_input_get(0, &in)) {
+		if (in.buttons & TB_RPADT) {
+			last_touch = now;
+			return true;
+		}
+		if (in.buttons & TB_RSTICKT) {
+			last_touch = 0;		/* picked up */
+			return false;
+		}
+	}
+	return last_touch && now - last_touch < JC_MOUSE_TAIL_MS;
+}
+
 static void ns2_build_report(uint8_t *report)
 {
+	/*
+	 * As the right Joy-Con: its own 0x08 with the mouse while the right
+	 * pad is in use, and otherwise the Pro Controller 2's 0x09, which has
+	 * room for the whole controller. The question this asks: with the
+	 * puck joined to a real left Joy-Con as a pair, does the console take
+	 * the left half's input from the right device's reports? The console
+	 * reads a report by its id whatever the model, so the left half's
+	 * fields arrive; whether a pair uses them is what is not known.
+	 */
+	if (g_jc && jc_mousing()) {
+		jc_build_report(report, true);
+		return;
+	}
+
+	/* The dual test: a plain right Joy-Con, R and ZR on the shoulder
+	 * beat, everything else at rest. The first press is in the boot
+	 * record.
+	 */
+	/* With the Steam Controller live, the dual test plays: the right
+	 * Joy-Con's own report, the mouse while the right pad is in use. The
+	 * left half's buttons and stick go over BLE, as a real pair's do.
+	 */
+	if (puck_usb_is_dual() && rf_link_slot_live(0)) {
+		jc_build_report(report, jc_mousing());
+		return;
+	}
+
+	/* No controller: the right Joy-Con at rest. */
+	if (puck_usb_is_dual()) {
+		jc_build_report(report, false);
+		return;
+	}
+
 	memcpy(report, NS2_REPORT_IDLE, 64);
 	report[1] = g_report_seq++;
 	ns2_live_input(report);
+
 
 	if (g_features & NS2_FEATURE_MOTION) {
 		report[12] = 0x38;
 	}
 	if (g_features & NS2_FEATURE_IMU) {
 		report[15] = NS2_MOTION_LEN;
-		ns2_motion(&report[NS2_MOTION_AT]);
+		ns2_motion(&report[NS2_MOTION_AT], false, &g_imu_usb);
 	}
 }
 
@@ -1400,6 +1794,47 @@ static size_t ns2_reply(const uint8_t *cmd, size_t cmd_len, uint8_t *out)
 		ns2_play_sample(cmd[8]);
 	}
 
+	/*
+	 * For g_jc, THE ANSWERS THAT NAME THE MODEL are a right Joy-Con's, as
+	 * the BLE side measured them from a real one: firmware info carries
+	 * the model at byte 3 (01 a right Joy-Con, where a Pro Controller 2
+	 * says 02), and 11/03 differs in its values.
+	 */
+	if (g_jc) {
+		static const uint8_t jc_10_01[] = {
+			0x02, 0x01, 0x04, 0x01, 0x0C, 0x00,
+			0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+		};
+		static const uint8_t jc_11_01[] = { 0x01, 0x00, 0x00, 0x00 };
+		static const uint8_t jc_11_03[] = {
+			0x01, 0x20, 0x03, 0x00, 0x00, 0x0A, 0xE8, 0x1C, 0x3B,
+			0x79, 0x7D, 0x8B, 0x3A, 0x0A, 0xE8, 0x9C, 0x42, 0x58,
+			0xA0, 0x0B, 0x42, 0x0A, 0xE8, 0x9C, 0x41, 0x58, 0xA0,
+			0x0B, 0x41,
+		};
+		static const uint8_t jc_13_01[] = { 0x01, 0x00, 0x00, 0x00 };
+		const uint8_t *body = NULL;
+		size_t len = 0;
+
+		if (c == 0x10 && sub == 0x01) {
+			body = jc_10_01;
+			len = sizeof(jc_10_01);
+		} else if (c == 0x11 && sub == 0x01) {
+			body = jc_11_01;
+			len = sizeof(jc_11_01);
+		} else if (c == 0x11 && sub == 0x03) {
+			body = jc_11_03;
+			len = sizeof(jc_11_03);
+		} else if (c == 0x13 && sub == 0x01) {
+			body = jc_13_01;
+			len = sizeof(jc_13_01);
+		}
+		if (body != NULL) {
+			memcpy(&out[n], body, len);
+			return n + len;
+		}
+	}
+
 	/* Whatever a real controller answered, from the research notes. */
 	for (unsigned i = 0; i < ARRAY_SIZE(NS2_CANNED); i++) {
 		if (NS2_CANNED[i].cmd == c && NS2_CANNED[i].sub == sub) {
@@ -1556,6 +1991,15 @@ static int ns2_request(struct usbd_class_data *const c_data,
 		atomic_clear_bit(&data->state, NS2_IN_BUSY);
 		if (err && err != -ECONNABORTED) {
 			bump(&g_now.n_in_err);
+		} else if (!err && g_now.switches && g_now.in_after < UINT16_MAX) {
+			/* Whether the console goes on reading after a switch.
+			 * Saved at 1 report, then about 1, 10 and 60 s on.
+			 */
+			g_now.in_after++;
+			if (g_now.in_after == 1 || g_now.in_after == 125 ||
+			    g_now.in_after == 1250 || g_now.in_after == 7500) {
+				ns2_save();
+			}
 		}
 		net_buf_unref(buf);
 		return 0;

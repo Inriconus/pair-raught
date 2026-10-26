@@ -66,6 +66,17 @@ bool rf_link_slot_conn(int slot);
  */
 void rf_link_set_active(bool active);
 
+/*
+ * Or they can share it: BLE stays up and the RF link polls between its
+ * events, from raught_radio_idle_hook(). From thread context, after
+ * bt_enable(), instead of handing the radio to RF. See rf_link.c.
+ */
+void rf_link_share_start(void);
+bool rf_link_shared(void);
+
+/* While sharing, put the poll and reply counts in the boot record. */
+void rf_link_note_counts(void);
+
 /* Dump every bond slot with its derived session address. Bound to console key 's'.
  * Two slots showing the SAME address means the same controller was bonded
  * twice, which makes both slots poll it and both forward its input.

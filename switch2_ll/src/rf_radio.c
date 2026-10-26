@@ -19,6 +19,7 @@
  */
 
 #include <zephyr/kernel.h>
+#include <soc.h>
 #include <zephyr/drivers/clock_control.h>
 #include <zephyr/drivers/clock_control/nrf_clock_control.h>
 #include <hal/nrf_radio.h>
@@ -198,6 +199,49 @@ void rf_config(uint8_t ch)
 	NRF_RADIO->CRCINIT = RF_CRCINIT;
 	NRF_RADIO->DATAWHITEIV = RF_WHITEIV;
 	NRF_RADIO->PACKETPTR = (uint32_t)rf_rx;
+}
+
+/*
+ * HAND THE RADIO BACK TO THE BLE CONTROLLER, after using it between its
+ * events (rf_link.c, raught_radio_idle_hook()). Zephyr's radio_stop() states
+ * the contract: an application protocol sharing NRF_RADIO restores the
+ * registers it used to their power-on values once it has stopped. These are
+ * every register rf_config(), rf_set_addr() and the polls write, at the
+ * nRF52840's reset values. The events are cleared too, and with them the
+ * radio interrupt this caused, which would only reach the controller's
+ * isr_race stub, but needs not reach anything.
+ */
+void rf_radio_release(void)
+{
+	NRF_RADIO->SHORTS = 0;
+	NRF_RADIO->TASKS_DISABLE = 1;
+	rf_wait_disabled();
+
+	NRF_RADIO->MODE = 0;
+	NRF_RADIO->MODECNF0 = 0x00000200;
+	NRF_RADIO->TXPOWER = 0;
+	NRF_RADIO->FREQUENCY = 2;
+	NRF_RADIO->DATAWHITEIV = 0x00000040;
+	NRF_RADIO->PCNF0 = 0;
+	NRF_RADIO->PCNF1 = 0;
+	NRF_RADIO->TXADDRESS = 0;
+	NRF_RADIO->RXADDRESSES = 0;
+	NRF_RADIO->PREFIX0 = 0;
+	NRF_RADIO->BASE0 = 0;
+	NRF_RADIO->PACKETPTR = 0;
+	NRF_RADIO->CRCCNF = 0;
+	NRF_RADIO->CRCPOLY = 0;
+	NRF_RADIO->CRCINIT = 0;
+
+	NRF_RADIO->EVENTS_READY = 0;
+	NRF_RADIO->EVENTS_ADDRESS = 0;
+	NRF_RADIO->EVENTS_PAYLOAD = 0;
+	NRF_RADIO->EVENTS_END = 0;
+	NRF_RADIO->EVENTS_DISABLED = 0;
+	NRF_RADIO->EVENTS_RSSIEND = 0;
+	NRF_RADIO->EVENTS_CRCOK = 0;
+	NRF_RADIO->EVENTS_CRCERROR = 0;
+	NVIC_ClearPendingIRQ(RADIO_IRQn);
 }
 
 /*

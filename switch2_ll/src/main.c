@@ -151,11 +151,17 @@ static void build_adv_data(void)
 	g_mfg[5] = 0x7E;	/* VID 0x057E */
 	g_mfg[6] = 0x05;
 	g_mfg[7] = 0x66;	/* PID 0x2066, Joy-Con 2 (R) */
+	if (puck_usb_is_dual()) {
+		g_mfg[7] = 0x67;	/* 0x2067, Joy-Con 2 (L), the dual test */
+	}
 	g_mfg[8] = 0x20;
 	g_mfg[9] = 0x00;
 	g_mfg[10] = 0x01;
 
-	if (g_pairing) {
+	if (g_pairing && puck_usb_is_dual()) {
+		/* A real left Joy-Con open to pairing: 0x0F, no console. */
+		g_mfg[18] = 0x0F;
+	} else if (g_pairing) {
 		g_mfg[19] = 0xF0;
 	} else {
 		memcpy(&g_mfg[12], g_console_mac, sizeof(g_console_mac));
@@ -223,9 +229,11 @@ static void set_adv_mode(bool pairing);
 static void enter_rf_mode(void);
 static void request_rf_mode(void);
 static void enter_ble_mode(void);
+static bool ble_is_up(void);
 static void start_adv(void);
 static volatile int g_adv_err;
 static bool g_silent;
+static bool g_dual_known;	/* the dual test's left Joy-Con is registered */
 
 static void console_thread(void *a, void *b, void *c)
 {
@@ -375,6 +383,10 @@ static void console_thread(void *a, void *b, void *c)
 		case 'L':
 			wake_timing_dump();
 			break;
+		case 'v':
+		case 'V':
+			switch2_gatt_dump_sent();
+			break;
 		case 'g':
 		case 'G':
 			switch2_gatt_dump();
@@ -395,6 +407,19 @@ static void console_thread(void *a, void *b, void *c)
 		case 'e':
 		case 'E':
 			enter_ble_mode();
+			break;
+		case 'q':
+		case 'Q':
+			/*
+			 * TEST: share the radio. With BLE up ('e' first), the
+			 * RF link polls between BLE events rather than taking
+			 * the radio over: see rf_link_share_start().
+			 */
+			if (!ble_is_up()) {
+				printk("share: BLE is not up, press 'e' first\n");
+			} else if (!rf_link_shared()) {
+				rf_link_share_start();
+			}
 			break;
 		case 'x':
 		case 'X':
@@ -707,6 +732,11 @@ static void start_adv(void)
  */
 enum puck_mode { MODE_BLE, MODE_RF };
 static enum puck_mode g_mode = MODE_BLE;
+
+static bool ble_is_up(void)
+{
+	return g_mode == MODE_BLE;
+}
 
 static void enter_rf_mode(void)
 {
@@ -1077,8 +1107,61 @@ static void register_work_fn(struct k_work *work)
 }
 static K_WORK_DELAYABLE_DEFINE(g_register_work, register_work_fn);
 
+/*
+ * THE DUAL TEST'S LEFT JOY-CON, ON AND OFF THE CONSOLE.
+ *
+ * A press on its half of the controller while it is not connected puts it
+ * back on air, advertising as the console's controller, the way pressing a
+ * button on a real Joy-Con brings it back. It advertises at power-up and
+ * after every disconnect anyway; this covers an advert that has stopped.
+ *
+ * The register chord registers it again, should the console have forgotten
+ * it: advertise for pairing until registration completes. Its key has a
+ * slot of its own, so the one the wake uses is left alone.
+ */
+static void dual_adv_fn(struct k_work *work)
+{
+	ARG_UNUSED(work);
+
+	if (g_conn) {
+		if (g_pairing) {
+			/* re-registering: drop the link, disconnected()
+			 * restarts the advert with the pairing payload
+			 */
+			bt_conn_disconnect(g_conn,
+					   BT_HCI_ERR_REMOTE_USER_TERM_CONN);
+		}
+		return;
+	}
+	g_silent = false;
+	bt_le_adv_stop();
+	build_adv_data();
+	start_adv();
+}
+static K_WORK_DEFINE(g_dual_adv_work, dual_adv_fn);
+
+void switch2_dual_left_pressed(void)
+{
+	static uint32_t last;
+	uint32_t now = k_uptime_get_32();
+
+	if (!puck_usb_is_dual() || g_conn || (last && now - last < 1000)) {
+		return;
+	}
+	last = now;
+	k_work_submit(&g_dual_adv_work);
+}
+
 void switch2_request_register(void)
 {
+	if (puck_usb_is_dual()) {
+		printk("register: the dual test's left Joy-Con, from Change "
+		       "Grip/Order\n");
+		g_pairing = true;
+		switch2_gatt_forget_link_key();
+		k_work_submit(&g_dual_adv_work);
+		return;
+	}
 	if (g_mode != MODE_RF) {
 		printk("register: already on BLE, ignoring\n");
 		return;
@@ -1216,6 +1299,7 @@ void switch2_registration_complete(void)
 	switch2_gatt_set_registering(false);
 
 	printk("\n*** REGISTERED: advertising switches to WAKE mode ***\n");
+	boot_record_event(BOOT_EV_BLE_REG);
 
 	/*
 	 * Registration is the moment the puck becomes an ordinary paired puck,
@@ -1225,7 +1309,15 @@ void switch2_registration_complete(void)
 	 *
 	 * An in-place handover rather than a reboot, which would drop the USB
 	 * dongle while the arming scaffolding is still up.
+	 *
+	 * Not in the dual test, whose left Joy-Con is this connection and
+	 * has to stay up to be paired with the right one on USB.
 	 */
+	if (puck_usb_is_dual()) {
+		printk("DUAL TEST: left Joy-Con registered; staying on BLE\n");
+		g_dual_known = true;
+		return;
+	}
 	k_work_schedule(&g_to_rf_work, K_SECONDS(2));
 }
 
@@ -1362,6 +1454,7 @@ static void connected(struct bt_conn *conn, uint8_t err)
 		start_adv();
 		return;
 	}
+	boot_record_event(BOOT_EV_BLE_CONN);
 
 	/*
 	 * Log WHO connected, not just the interval.
@@ -1392,6 +1485,14 @@ static void connected(struct bt_conn *conn, uint8_t err)
 	g_conn = bt_conn_ref(conn);
 	wake_timing_mark(WT_CONNECTED);
 	switch2_gatt_connected(conn);
+	{
+		struct bt_conn_info pi;
+
+		if (!bt_conn_get_info(conn, &pi)) {
+			boot_record_params(pi.le.interval, pi.le.latency,
+					   pi.le.timeout);
+		}
+	}
 
 	LOG_INF("*** CONNECTED ***");
 	report_interval(conn, "on connect");
@@ -1404,6 +1505,9 @@ static void disconnected(struct bt_conn *conn, uint8_t reason)
 	 */
 	printk("\n*** DISCONNECTED reason=0x%02x ***\n", reason);
 	LOG_INF("*** DISCONNECTED reason=0x%02x ***", reason);
+	boot_record_event(BOOT_EV_BLE_DISC);
+	boot_record_ble_reason(reason);
+	rf_link_note_counts();
 
 	switch2_gatt_disconnected();
 
@@ -1427,6 +1531,7 @@ static void param_updated(struct bt_conn *conn, uint16_t interval,
 	LOG_INF("params updated: interval=%u (%u.%02u ms) latency=%u timeout=%u ms",
 		interval, (interval * 125) / 100, (interval * 125) % 100,
 		latency, timeout * 10);
+	boot_record_params(interval, latency, timeout);
 }
 
 /*
@@ -1464,6 +1569,7 @@ static void security_changed(struct bt_conn *conn, bt_security_t level,
 
 	if (!err) {
 		wake_timing_mark(WT_ENCRYPTED);
+		boot_record_event(BOOT_EV_BLE_ENCRYPTED);
 		switch2_gatt_encrypted(conn);
 	}
 }
@@ -1502,8 +1608,11 @@ int main(void)
 	puck_trace_stage(TR_USB_UP);
 
 
-	/* Must be called before bt_enable(). */
-	bt_ctlr_set_public_addr(puck_addr());
+	/* Must be called before bt_enable(). The dual test's BLE side is a
+	 * second controller, so it has an address of its own.
+	 */
+	bt_ctlr_set_public_addr(puck_usb_is_dual() ? puck_addr_left()
+						   : puck_addr());
 
 	err = bt_enable(NULL);
 	puck_trace_stage(TR_BT_UP);
@@ -1516,6 +1625,15 @@ int main(void)
 	if (err) {
 		LOG_ERR("GATT registration failed (%d)", err);
 		return 0;
+	}
+
+	/* The dual test's BLE side is a left Joy-Con, by name too, and the
+	 * Steam Controller shares the radio with it rather than waiting for
+	 * BLE to go: see rf_link_share_start().
+	 */
+	if (puck_usb_is_dual()) {
+		bt_set_name("Joy-Con 2 (L)");
+		rf_link_share_start();
 	}
 
 	LOG_INF("=== Pair-Raught ===");
@@ -1534,7 +1652,17 @@ int main(void)
 	 */
 	g_have_host = switch2_store_load_host(g_console_mac);
 	g_repair_req = switch2_store_take_repair();
-	g_pairing = g_repair_req;
+	/*
+	 * The dual test registers its left Joy-Con once. After that its key is
+	 * in its own slot, and it advertises as the console's controller, to
+	 * be reconnected, as a real Joy-Con does: no Change Grip/Order.
+	 */
+	if (puck_usb_is_dual()) {
+		uint8_t key[16];
+
+		g_dual_known = g_have_host && switch2_store_load_key_dual(key);
+	}
+	g_pairing = g_repair_req || (puck_usb_is_dual() && !g_dual_known);
 	if (!g_repair_req && puck_usb_needs_rf()) {
 		g_pro_boot_pending = true;
 		pro_boot_schedule();
@@ -1592,7 +1720,11 @@ int main(void)
 	 * confirmation.
 	 */
 	puck_trace_stage(TR_GATT);
-	switch2_gatt_set_registering(g_pairing);
+	/* Not in the dual test: on Change Grip/Order SL+SR means "this one
+	 * alone, sideways", which would take the left Joy-Con out of the
+	 * pair it is there to join. Registering needs no press.
+	 */
+	switch2_gatt_set_registering(g_pairing && !puck_usb_is_dual());
 
 	build_adv_data();
 	/*
@@ -1607,7 +1739,17 @@ int main(void)
 	puck_trace_stage(TR_BOOTMODE);
 	puck_trace_report();	/* console exists by now */
 
-	if (g_repair_req) {
+	if (puck_usb_is_dual()) {
+		/*
+		 * THE DUAL TEST: advertise as the left Joy-Con, for
+		 * registration, and stay on BLE for good. No give-up timer:
+		 * there is no Steam Controller to hand the radio back to.
+		 */
+		printk("DUAL TEST: USB is a right Joy-Con, BLE a left one, %s\n",
+		       g_dual_known ? "advertising to be reconnected"
+				    : "to register from Change Grip/Order");
+		start_adv();
+	} else if (g_repair_req) {
 		/*
 		 * Registration asked for, in either USB mode: advertise for
 		 * pairing now, and come home on the same timeout as the

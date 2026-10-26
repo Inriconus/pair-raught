@@ -55,6 +55,15 @@ int switch_pro_mouse_register(void);
  */
 void switch_pro_mouse_task(void);
 
+/*
+ * One pass of the trackpad mouse: the right pad's movement since the last
+ * call, with the glide a flick leaves behind and the speed and glide from
+ * settings, in pixels. Returns the buttons, bit 0 the right pad's click and
+ * bit 1 the left's. switch_pro_mouse_task() sends this as a USB mouse; the
+ * Joy-Con report carries it in its own fields.
+ */
+uint8_t switch_pro_mouse_step(int *dx, int *dy);
+
 /* Per-slot handshake and stream state. Bound to console key 's'. */
 void switch_pro_usb_dump(void);
 

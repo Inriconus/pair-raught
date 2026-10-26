@@ -28,6 +28,13 @@ bool puck_usb_is_pro(void);
  */
 bool puck_usb_is_pro2(void);
 
+/*
+ * TEST: leave the bus and come back as the right Joy-Con (jc) or the Pro
+ * Controller 2, without a reboot. Pro Controller 2 boots only; safe from
+ * any thread, the work runs on the system work queue.
+ */
+void puck_usb_reattach(bool jc);
+
 /* True if this boot brought up the four Valve dongle interfaces (DONGLE and
  * COMBO). Gate anything that sends to Steam on this.
  */
@@ -37,6 +44,9 @@ bool puck_usb_has_dongle(void);
  * controller onward, which is every mode except the dongle.
  */
 bool puck_usb_needs_rf(void);
+
+/* True if this boot is the dual test, PUCK_USB_MODE_DUAL in switch2_store.h. */
+bool puck_usb_is_dual(void);
 
 /* Print this boot's USB identity and the previous one. Bound to console key 's'. */
 void puck_usb_dump_mode(void);

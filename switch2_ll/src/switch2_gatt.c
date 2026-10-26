@@ -42,12 +42,18 @@
  */
 #include "keys.h"
 #include <string.h>
+#include <math.h>
 
 #include "switch2_gatt.h"
 #include "switch2_memory.h"
 #include "switch2_store.h"
 #include "puck_settings.h"
 #include "puck_wake_timing.h"
+#include "puck_usb.h"
+#include "switch2_usb.h"
+#include "puck_input.h"
+#include "switch_pro.h"
+#include "rf_link.h"
 
 /* ---- UUIDs, byte-identical to BleSwitch2Poc.ino ------------------------- */
 
@@ -60,10 +66,51 @@
 	0xd0, 0x7f, 0xdf, 0x09, 0x8f, 0x11, 0x8f, 0x82, \
 	0xad, 0x49, 0xfe, 0x89, 0xbe, 0xe9, 0x7d, 0xab)
 
+/*
+ * FOUR UUIDS THAT DIFFER BY MODEL, so they are variables rather than
+ * constants: the dual test's BLE side is a left Joy-Con, and a real one
+ * (reference/procon2/joycon2l_table.txt, read off one on 2026-10-22) has
+ * the same table at the same handles but these four characteristics under
+ * other UUIDs. switch2_gatt_use_left_uuids() swaps them in before the table
+ * is registered.
+ */
+static struct bt_uuid_128 g_uuid_report = BT_UUID_INIT_128(	/* d5a9e01e */
+	0x42, 0xf4, 0x2b, 0x14, 0x67, 0x8b, 0x0c, 0xb2,
+	0xca, 0x4c, 0xfc, 0x2f, 0x1e, 0xe0, 0xa9, 0xd5);
+static struct bt_uuid_128 g_uuid_vibration = BT_UUID_INIT_128(	/* cc483f51 */
+	0x05, 0x2b, 0xf7, 0x31, 0x0c, 0x63, 0x39, 0xa9,
+	0x7d, 0x42, 0x58, 0x92, 0x51, 0x3f, 0x48, 0xcc);
+static struct bt_uuid_128 g_uuid_handshake = BT_UUID_INIT_128(	/* 65a724b3 */
+	0xff, 0x27, 0x6b, 0x37, 0x42, 0xa3, 0x78, 0x80,
+	0x61, 0x4a, 0xe7, 0xf1, 0xb3, 0x24, 0xa7, 0x65);
+static struct bt_uuid_128 g_uuid_640c = BT_UUID_INIT_128(	/* 640ca58e */
+	0x0b, 0x69, 0x2b, 0xaf, 0x6f, 0x42, 0xf3, 0xa7,
+	0x0c, 0x41, 0x88, 0x0e, 0x8e, 0xa5, 0x0c, 0x64);
+
+/* The left Joy-Con's, in the same order. */
+static const uint8_t LEFT_UUID_REPORT[16] = {		/* cc1bbbb5 */
+	0x2a, 0xa3, 0x41, 0xb2, 0x1c, 0xa8, 0x16, 0xa7,
+	0x32, 0x4d, 0x54, 0x73, 0xb5, 0xbb, 0x1b, 0xcc };
+static const uint8_t LEFT_UUID_VIBRATION[16] = {	/* 289326cb */
+	0x41, 0x82, 0xf1, 0x14, 0x0c, 0x24, 0xf4, 0xa8,
+	0x5d, 0x48, 0x71, 0xa4, 0xcb, 0x26, 0x93, 0x28 };
+static const uint8_t LEFT_UUID_HANDSHAKE[16] = {	/* ce49a830 */
+	0xea, 0xdb, 0xaa, 0x88, 0xcf, 0xc8, 0x1e, 0x93,
+	0xae, 0x48, 0xed, 0xdc, 0x30, 0xa8, 0x49, 0xce };
+static const uint8_t LEFT_UUID_640C[16] = {		/* 63a3810f */
+	0x96, 0xb9, 0x3c, 0x40, 0x52, 0x3d, 0x10, 0x90,
+	0x4b, 0x47, 0xc7, 0xae, 0x0f, 0x81, 0xa3, 0x63 };
+
+static void switch2_gatt_use_left_uuids(void)
+{
+	memcpy(g_uuid_report.val, LEFT_UUID_REPORT, 16);
+	memcpy(g_uuid_vibration.val, LEFT_UUID_VIBRATION, 16);
+	memcpy(g_uuid_handshake.val, LEFT_UUID_HANDSHAKE, 16);
+	memcpy(g_uuid_640c.val, LEFT_UUID_640C, 16);
+}
+
 /* The report channel. NOTIFY|READ. */
-#define UUID_UNK_D5A9 BT_UUID_DECLARE_128( \
-	0x42, 0xf4, 0x2b, 0x14, 0x67, 0x8b, 0x0c, 0xb2, \
-	0xca, 0x4c, 0xfc, 0x2f, 0x1e, 0xe0, 0xa9, 0xd5)
+#define UUID_UNK_D5A9 (&g_uuid_report.uuid)
 
 /* Vibration, cc483f51-9258-427d-a939-630c31f72b05, the PRO CONTROLLER 2
  * value. This UUID differs per controller model, and the puck registers as a
@@ -71,9 +118,7 @@
  * contradict the identity in the rest of the table. It is read during
  * discovery, before any input.
  */
-#define UUID_VIBRATION_PRO BT_UUID_DECLARE_128( \
-	0x05, 0x2b, 0xf7, 0x31, 0x0c, 0x63, 0x39, 0xa9, \
-	0x7d, 0x42, 0x58, 0x92, 0x51, 0x3f, 0x48, 0xcc)
+#define UUID_VIBRATION_PRO (&g_uuid_vibration.uuid)
 
 #define UUID_COMMAND_WRITE BT_UUID_DECLARE_128( \
 	0x05, 0xf0, 0xe5, 0x4f, 0xa5, 0x1e, 0x44, 0xaf, \
@@ -84,9 +129,7 @@
  * 33-byte characteristic is rejected with ATT 0x0D and the key exchange can
  * never complete, invisibly. 64 leaves headroom.
  */
-#define UUID_UNK_65A7 BT_UUID_DECLARE_128( \
-	0xff, 0x27, 0x6b, 0x37, 0x42, 0xa3, 0x78, 0x80, \
-	0x61, 0x4a, 0xe7, 0xf1, 0xb3, 0x24, 0xa7, 0x65)
+#define UUID_UNK_65A7 (&g_uuid_handshake.uuid)
 
 #define UUID_UNK_4147 BT_UUID_DECLARE_128( \
 	0x8d, 0x9f, 0xf5, 0x5d, 0x3e, 0xd2, 0xf7, 0xa4, \
@@ -96,9 +139,7 @@
 	0x6a, 0x83, 0x11, 0xb1, 0x15, 0x53, 0x0a, 0xa2, \
 	0x36, 0x4d, 0xd8, 0xd9, 0x61, 0xa9, 0x65, 0xc7)
 
-#define UUID_UNK_640C BT_UUID_DECLARE_128( \
-	0x0b, 0x69, 0x2b, 0xaf, 0x6f, 0x42, 0xf3, 0xa7, \
-	0x0c, 0x41, 0x88, 0x0e, 0x8e, 0xa5, 0x0c, 0x64)
+#define UUID_UNK_640C (&g_uuid_640c.uuid)
 
 #define UUID_UNK_D3BD BT_UUID_DECLARE_128( \
 	0x80, 0x2a, 0x6d, 0x40, 0x6f, 0xf8, 0x15, 0xab, \
@@ -335,8 +376,9 @@ static const uint8_t ANNOUNCED_CMD16[24] = { 0 };
  * differences from the two good captures is a single-bit flip, 0x10 -> 0x20
  * among them.
  */
-static void send_response(struct bt_conn *conn, uint8_t cmd, uint8_t subcmd,
-			  const uint8_t *payload, uint8_t len)
+static void send_response_status(struct bt_conn *conn, uint8_t cmd,
+				 uint8_t subcmd, uint8_t status,
+				 const uint8_t *payload, uint8_t len)
 {
 	uint8_t buf[8 + 80];
 	int err;
@@ -346,7 +388,7 @@ static void send_response(struct bt_conn *conn, uint8_t cmd, uint8_t subcmd,
 	}
 
 	buf[0] = cmd;
-	buf[1] = 0x01;
+	buf[1] = status;
 	buf[2] = 0x01;
 	buf[3] = subcmd;
 	buf[4] = 0x10;
@@ -365,6 +407,12 @@ static void send_response(struct bt_conn *conn, uint8_t cmd, uint8_t subcmd,
 	err = bt_gatt_notify(conn, &switch2_attrs[ATTR_CMDRESP_VALUE], buf, 8 + len);
 	printk("  reply cmd=0x%02X sub=0x%02X len=%u -> %d%s\n",
 	       cmd, subcmd, 8 + len, err, err ? "  <<< NOT SENT" : "");
+}
+
+static void send_response(struct bt_conn *conn, uint8_t cmd, uint8_t subcmd,
+			  const uint8_t *payload, uint8_t len)
+{
+	send_response_status(conn, cmd, subcmd, 0x01, payload, len);
 }
 
 #define CMD_MEMORY      0x02
@@ -433,6 +481,30 @@ const uint8_t *puck_addr(void)
 }
 
 /*
+ * THE DUAL TEST'S LEFT JOY-CON (PUCK_USB_MODE_DUAL): over BLE the puck is a
+ * left Joy-Con while USB is the right one, and to the console those are two
+ * controllers, so this one needs its own address: the puck's with the low
+ * bit of its first byte flipped. Its SET_MAC answer carries the same, and
+ * its bd283 identity differs too.
+ */
+static uint8_t ANNOUNCED_SET_MAC_L[9] = { 0x01, 0x04, 0x01 };
+
+const uint8_t *puck_addr_left(void)
+{
+	static uint8_t addr[6];
+	static bool built;
+
+	if (!built) {
+		memcpy(addr, puck_addr(), sizeof(addr));
+		addr[0] ^= 0x01;
+		memcpy(ANNOUNCED_SET_MAC_L + 3, addr, sizeof(addr));
+		v_bd283[0] ^= 0x01;
+		built = true;
+	}
+	return addr;
+}
+
+/*
  * The controller's half of the link-key agreement.
  *
  * Confirmed via THREE real captures (two pairing sessions of the right Joy-Con,
@@ -460,6 +532,10 @@ static const uint8_t ANNOUNCED_PAIR_FINISH[1] = { 0x01 };
 static uint8_t g_link_key_msb[16];	/* AES / most-significant-octet first */
 static uint8_t g_link_key_wire[16];	/* SMP wire order, what the host wants */
 static bool g_have_link_key;
+
+/* The dual test's USB right Joy-Con's, apart from the BLE side's. */
+static uint8_t g_usb_key_msb[16];
+static bool g_have_usb_key;
 
 /*
  * Hand the derived key to the host so bt_smp_request_ltk() can answer the
@@ -518,6 +594,27 @@ static void derive_link_key(struct bt_conn *conn, const uint8_t *switch_ltk1_bod
 	for (uint8_t i = 0; i < 16; i++) {
 		wire[i] = switch_ltk1_body[i] ^ ANNOUNCED_LTK1[1 + i];
 	}
+
+	/*
+	 * THE DUAL TEST'S USB RIGHT JOY-CON keeps its key to itself. The one
+	 * in g_link_key_* is what the next BLE connection is installed with,
+	 * which in the dual test is the left Joy-Con's, a second controller
+	 * with a key of its own. The right one pairs over the cable within a
+	 * second of power-up; writing its key there made every reconnect of
+	 * the left one fail its MIC check (reason 0x3D) half a second in.
+	 * Its own key answers its own LTK2 challenge, and goes to the main
+	 * slot as before.
+	 */
+	if (!conn && puck_usb_is_dual()) {
+		for (uint8_t i = 0; i < 16; i++) {
+			g_usb_key_msb[i] = wire[15 - i];
+		}
+		g_have_usb_key = true;
+		switch2_store_save_key(wire);
+		printk("  USB right Joy-Con's link key derived\n");
+		return;
+	}
+
 	for (uint8_t i = 0; i < 16; i++) {
 		g_link_key_msb[i] = wire[15 - i];
 	}
@@ -526,8 +623,16 @@ static void derive_link_key(struct bt_conn *conn, const uint8_t *switch_ltk1_bod
 
 	/* Straight to flash. The console will expect this exact key on its next
 	 * connection, and that connection may well follow a dock power cut.
+	 *
+	 * The dual test's left Joy-Con is a second controller with a key of
+	 * its own, kept in its own slot: the main one holds the key the wake
+	 * uses, and the USB right Joy-Con's.
 	 */
-	switch2_store_save_key(wire);
+	if (conn && puck_usb_is_dual()) {
+		switch2_store_save_key_dual(wire);
+	} else {
+		switch2_store_save_key(wire);
+	}
 
 	printk("  link key derived (not printed, see install_link_key())\n");
 
@@ -558,8 +663,14 @@ static void handle_pair(struct bt_conn *conn, uint8_t subcmd,
 {
 	switch (subcmd) {
 	case SUB_PAIR_SET_MAC:
+		/* the first step of a pairing ceremony over BLE: a reconnect
+		 * that runs one is the console pairing anew, not reconnecting
+		 */
+		boot_record_event(BOOT_EV_BLE_PAIRING);
 		send_response(conn, CMD_PAIR, SUB_PAIR_SET_MAC,
-			      ANNOUNCED_SET_MAC, sizeof(ANNOUNCED_SET_MAC));
+			      puck_usb_is_dual() ? ANNOUNCED_SET_MAC_L
+						 : ANNOUNCED_SET_MAC,
+			      sizeof(ANNOUNCED_SET_MAC));
 		return;
 
 	case SUB_PAIR_LTK1:
@@ -661,6 +772,9 @@ static void handle_memory_read(struct bt_conn *conn, const uint8_t *req, uint16_
 	content_len = req[0] > 64 ? 64 : req[0];
 
 	printk("  memory read: addr=0x%08X len=%u\n", (unsigned)addr, req[0]);
+	if (puck_usb_is_dual()) {
+		boot_record_memory_read(addr, req[0]);
+	}
 
 	inner[0] = req[0];
 	inner[1] = 0x00;
@@ -672,6 +786,45 @@ static void handle_memory_read(struct bt_conn *conn, const uint8_t *req, uint16_
 	inner[7] = (addr >> 24) & 0xFF;
 
 	switch2_memory_build(addr, inner + 8, content_len);
+
+	/*
+	 * The dual test's left Joy-Con, as a real one answers
+	 * (joycon2l_capture.txt): its own product id with the same model
+	 * bytes as a right, 01 08 02, a serial one digit off the right's, and
+	 * 51 09 where a right's 0x13060 page has 69 09.
+	 */
+	if (puck_usb_is_dual() && addr == 0x00013000UL && content_len >= 24) {
+		uint8_t *info = inner + 8;
+
+		info[20] = 0x67;
+		info[21] = 0x20;
+		info[15] = (uint8_t)(info[15] == '9' ? '0' : info[15] + 1);
+	}
+	if (puck_usb_is_dual() && addr == 0x00013060UL && content_len >= 2) {
+		inner[8] = 0x51;
+		inner[9] = 0x09;
+	}
+
+	/* A real left Joy-Con's motion calibration: gyro at 0x13040, gravity
+	 * at 0x13100.
+	 */
+	if (puck_usb_is_dual() && addr == 0x00013040UL) {
+		static const uint8_t cal[16] = {
+			0x5b, 0xe5, 0xd2, 0x41, 0xb1, 0x44, 0x07, 0xbb,
+			0xed, 0x95, 0xaf, 0xbb, 0xd5, 0xb8, 0x8f, 0x3b,
+		};
+
+		memcpy(inner + 8, cal, MIN(content_len, sizeof(cal)));
+	}
+	if (puck_usb_is_dual() && addr == 0x00013100UL) {
+		static const uint8_t cal[24] = {
+			0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+			0x00, 0x00, 0x00, 0x00, 0xf4, 0xbd, 0x1e, 0x41,
+			0x3d, 0x8c, 0xcc, 0xbc, 0xc3, 0x52, 0x3d, 0x3d,
+		};
+
+		memcpy(inner + 8, cal, MIN(content_len, sizeof(cal)));
+	}
 
 	send_response(conn, CMD_MEMORY, SUB_MEMORY_READ, inner, 8 + content_len);
 }
@@ -896,6 +1049,219 @@ __maybe_unused static void pack_stick_xy(uint8_t *out3, uint16_t x12, uint16_t y
 	out3[2] = (v >> 16) & 0xFF;
 }
 
+/*
+ * THE LEFT JOY-CON'S MOTION, for the dual test: the 40-byte packed section
+ * a real left Joy-Con sends, with the length 0x28 at [14] and the section
+ * from [15]. The console takes nothing else from a Joy-Con here: a 30-byte
+ * block, though the research notes list 30 as a length, left its motion
+ * calibration waiting for a flat surface with the Steam Controller flat.
+ *
+ * Decoded from a real left one under known movements (joycon2l_motion*.txt),
+ * as bits of the section read little-endian:
+ *
+ *   0..11    a clock, about 959 to the second
+ *   12..19   its step since the last frame, 57 or 58
+ *   24..31   0x0F
+ *   32..99   the orientation, left_put_quat()
+ *   100..141 accelerometer, sample 0: X, Y, Z, 14 bits each, signed,
+ *            4096 to the g; flat, buttons up, reads +Z
+ *   142..189 gyro, sample 0: X, Y, Z, 16 bits each, signed
+ *   190..228 accelerometer, sample 1: 13 bits each, at half the scale
+ *   229..276 gyro, sample 1: 16 bits each
+ *   277..318 accelerometer, sample 2: 14 bits each
+ *
+ * Everything else is zero in every real frame. The gyro is about 3,400 to
+ * the rad/s, 59 to the degree per second: four times the Steam Controller's
+ * raw scale, and turning gravity in its reports the way it should on all
+ * three axes.
+ *
+ * With these the console's motion calibration takes the Steam Controller
+ * as a real Joy-Con: it calibrates lying still, waits while moved, and says
+ * "not flat" on its side or face down.
+ */
+#define LEFT_GYRO_SCALE 4
+
+/* A frame every 60 ms, as a real one sends. */
+#define LEFT_FRAME_MS 60
+
+/*
+ * The real unit's resting reading, about (-27, 469, 4056), is what its
+ * served calibration calls flat; the Steam Controller's level reading is
+ * moved onto it. A quarter degree off it, the console says "not flat".
+ */
+static const int16_t LEFT_REST_SHIFT[3] = { -54, 473, -30 };
+
+static void put_bits(uint8_t *m, unsigned lsb, unsigned width, uint32_t v)
+{
+	for (unsigned i = 0; i < width; i++) {
+		unsigned b = lsb + i;
+
+		if ((v >> i) & 1u) {
+			m[b / 8] |= (uint8_t)(1u << (b % 8));
+		} else {
+			m[b / 8] &= (uint8_t)~(1u << (b % 8));
+		}
+	}
+}
+
+static void put_signed(uint8_t *m, unsigned lsb, unsigned width, int32_t v)
+{
+	int32_t lim = (1 << (width - 1)) - 1;
+
+	put_bits(m, lsb, width, (uint32_t)CLAMP(v, -lim, lim));
+}
+
+/*
+ * THE ORIENTATION, bits 32..99: the Joy-Con's own estimate, a unit
+ * quaternion (w, x, y, z) turning the Joy-Con from where it was when the
+ * stream began, sent smallest-three. Bits 34..35 name the component left
+ * out, the largest, made positive; the three 21-bit fields at 37, 58 and
+ * 79 hold the components after it, wrapping round, as 2^20 plus 2^20
+ * times the component over 1/sqrt(2). Bit 32 is 1, 33 is 1 but for fast
+ * turns, 36 is 0. A real capture decodes and encodes back bit for bit; its
+ * steps follow its gyro (correlation 0.77, 0.66, 0.76). The left-out index
+ * changes only once another component is clearly the larger, by about 0.02.
+ *
+ * A real one seems to pull roll and pitch toward gravity as well; this one
+ * turns by the gyro alone, so they drift with its bias.
+ */
+static float left_q[4] = { 1.0f, 0.0f, 0.0f, 0.0f };
+static uint8_t left_q_idx;
+
+/* Turn by a gyro reading, 59 to the degree per second, over dt seconds. */
+static void left_quat_turn(const int32_t g[3], float dt)
+{
+	float w[3], th, s, n = 0.0f;
+	float *q = left_q;
+
+	for (unsigned k = 0; k < 3; k++) {
+		w[k] = (float)g[k] / 59.0f * 0.017453293f;
+		n += w[k] * w[k];
+	}
+	n = sqrtf(n);
+	if (n == 0.0f) {
+		return;
+	}
+	th = n * dt / 2.0f;
+	s = sinf(th) / n;
+
+	float d[4] = { cosf(th), w[0] * s, w[1] * s, w[2] * s };
+	float r[4] = {
+		q[0] * d[0] - q[1] * d[1] - q[2] * d[2] - q[3] * d[3],
+		q[0] * d[1] + q[1] * d[0] + q[2] * d[3] - q[3] * d[2],
+		q[0] * d[2] - q[1] * d[3] + q[2] * d[0] + q[3] * d[1],
+		q[0] * d[3] + q[1] * d[2] - q[2] * d[1] + q[3] * d[0],
+	};
+
+	n = sqrtf(r[0] * r[0] + r[1] * r[1] + r[2] * r[2] + r[3] * r[3]);
+	for (unsigned k = 0; k < 4; k++) {
+		q[k] = r[k] / n;
+	}
+}
+
+static void left_put_quat(uint8_t *m)
+{
+	unsigned big = 0;
+
+	for (unsigned k = 1; k < 4; k++) {
+		if (fabsf(left_q[k]) > fabsf(left_q[big])) {
+			big = k;
+		}
+	}
+	if (fabsf(left_q[big]) > fabsf(left_q[left_q_idx]) + 0.02f) {
+		left_q_idx = (uint8_t)big;
+	}
+
+	float sign = left_q[left_q_idx] < 0.0f ? -1.0f : 1.0f;
+
+	put_bits(m, 32, 2, 3);
+	put_bits(m, 34, 2, left_q_idx);
+	put_bits(m, 36, 1, 0);
+	for (unsigned j = 0; j < 3; j++) {
+		float c = sign * left_q[(left_q_idx + 1 + j) % 4];
+		int32_t v = (int32_t)lroundf(c * 1482910.4f) + (1 << 20);
+
+		put_bits(m, 37 + 21 * j, 21, (uint32_t)CLAMP(v, 0, (1 << 21) - 1));
+	}
+}
+
+/*
+ * One accelerometer sample, 4096 to the g. Samples 0 and 2 are 14 bits an
+ * axis; sample 1, between them, is 13 bits an axis at half that, from bit
+ * 190. Bit 189 is not its: written one bit low, a sample's Y low bit lands
+ * on X's sign, and the console sees it lurch 2 g. In a real capture the
+ * 190 layout agrees in sign with its neighbours every time, 189 does not.
+ */
+static void left_put_accel(uint8_t *m, unsigned s, const int32_t v[3])
+{
+	static const uint16_t AT[3] = { 100, 190, 277 };
+
+	for (unsigned k = 0; k < 3; k++) {
+		if (s == 1) {
+			put_signed(m, AT[1] + 13 * k, 13, v[k] >> 1);
+		} else {
+			put_signed(m, AT[s] + 14 * k, 14, v[k]);
+		}
+	}
+}
+
+/*
+ * The Steam Controller's three latest readings, taken once a frame and held
+ * with its clock, so the same clock never carries two. Without a controller
+ * answering, the Joy-Con lies flat and still.
+ */
+static void left_motion(uint8_t *report)
+{
+	static uint32_t held = UINT32_MAX;
+	static int16_t a[3][3], g[3][3];
+	uint32_t f = k_uptime_get_32() / LEFT_FRAME_MS;
+	uint32_t t = (uint32_t)((uint64_t)f * LEFT_FRAME_MS * 959 / 1000);
+	uint32_t t_prev = (uint32_t)((uint64_t)(f - 1) * LEFT_FRAME_MS * 959 / 1000);
+	uint8_t *m = &report[15];
+
+	if (f != held) {
+		held = f;
+		if (!switch2_motion_left_samples(a, g)) {
+			memset(a, 0, sizeof(a));
+			memset(g, 0, sizeof(g));
+			for (unsigned s = 0; s < 3; s++) {
+				a[s][2] = 4096;
+			}
+		}
+		/* Turned by the two gyro samples the frame sends. */
+		for (unsigned s = 1; s < 3; s++) {
+			int32_t gs[3];
+
+			for (unsigned k = 0; k < 3; k++) {
+				gs[k] = (int32_t)g[s][k] * LEFT_GYRO_SCALE;
+			}
+			left_quat_turn(gs, LEFT_FRAME_MS / 2000.0f);
+		}
+	}
+
+	memset(&report[14], 0, REPORT_LEN - 14);
+	report[14] = 0x28;
+	put_bits(m, 0, 12, t);
+	put_bits(m, 12, 8, t - t_prev);
+	put_bits(m, 24, 8, 0x0F);
+	left_put_quat(m);
+
+	for (unsigned s = 0; s < 3; s++) {
+		int32_t v[3];
+
+		for (unsigned k = 0; k < 3; k++) {
+			v[k] = a[s][k] + LEFT_REST_SHIFT[k];
+		}
+		left_put_accel(m, s, v);
+	}
+	for (unsigned s = 0; s < 2; s++) {
+		for (unsigned k = 0; k < 3; k++) {
+			put_signed(m, (s ? 229 : 142) + 16 * k, 16,
+				   (int32_t)g[s + 1][k] * LEFT_GYRO_SCALE);
+		}
+	}
+}
+
 static void build_report(uint8_t *report, uint16_t ts_next, uint16_t ts_step)
 {
 	memcpy(report, INPUT_REPORT_TEMPLATE, REPORT_LEN);
@@ -995,7 +1361,55 @@ static void build_report(uint8_t *report, uint16_t ts_next, uint16_t ts_step)
 	 * A real Joy-Con's reconnect reports carry no input at all. The stick
 	 * belongs to the Steam Controller over RF, so the replayed capture's
 	 * resting value is what goes out here.
+	 *
+	 * Except in the dual test with the Steam Controller live, as the left
+	 * Joy-Con: the left half of the controller, the left
+	 * stick and the left Joy-Con's buttons, as the capture of a real one
+	 * places them (joycon2l_capture_buttons.txt): [2] Down Right Left Up
+	 * L ZL Minus Stick from 0x01 up, [3] Capture at 0x01. Held sideways
+	 * in that capture, so Right 0x02 and Up 0x08 are certain and Down and
+	 * Left follow the research notes. The stick at the reach the USB
+	 * side's jc_axis() uses, around the 2048 the served calibration
+	 * declares.
 	 */
+	if (puck_usb_is_dual() && rf_link_slot_live(0)) {
+		struct puck_input in;
+
+		if (puck_input_get(0, &in)) {
+			uint32_t jc = switch_pro_buttons(&in);
+			int32_t lx = 2048 + ((int32_t)in.lx * 1500) / 32768;
+			int32_t ly = 2048 + ((int32_t)in.ly * 1500) / 32768;
+
+			report[2] = (uint8_t)(
+				((jc & JC_BTN_DOWN) ? 0x01 : 0) |
+				((jc & JC_BTN_RIGHT) ? 0x02 : 0) |
+				((jc & JC_BTN_LEFT) ? 0x04 : 0) |
+				((jc & JC_BTN_UP) ? 0x08 : 0) |
+				((jc & JC_BTN_L) ? 0x10 : 0) |
+				((jc & JC_BTN_ZL) ? 0x20 : 0) |
+				((jc & JC_BTN_MINUS) ? 0x40 : 0) |
+				((jc & JC_BTN_LSTICK) ? 0x80 : 0));
+			report[3] = (uint8_t)((jc & JC_BTN_CAPTURE) ? 0x01 : 0);
+			pack_stick_xy(&report[5], (uint16_t)CLAMP(lx, 0, 4095),
+				      (uint16_t)CLAMP(ly, 0, 4095));
+		}
+
+		/*
+		 * [9..13] are the right's replayed bytes up to here, [13] 0x5F
+		 * among them. [9..12] are the mouse's movement, [13] its
+		 * surface: the console enables the mouse (mask 0x37), and a
+		 * real left then sends 0xFF there, lifted, and 0x08..0x0A with
+		 * the sensor on a surface (joycon2l_motion.txt). Anything else
+		 * says the Joy-Con lies on its rail as a mouse, and the motion
+		 * calibration never saw one lying flat.
+		 */
+		memset(&report[9], 0, 4);
+		report[13] = 0xFF;
+		/* A real left's [8], off power. 0x88 may read as on the rail. */
+		report[8] = 0x38;
+		left_motion(report);
+		return;
+	}
 }
 
 static bool reconnect_quiet(void)
@@ -1031,14 +1445,65 @@ void switch2_build_input_report(uint8_t *report)
  * or failed send emits a report whose timestamp has jumped by a multiple of 48
  * while delta12 still claims 48, the same self-contradiction the synthesised
  * clock exists to prevent.
+ *
+ * THE DUAL TEST STREAMS AT 10 ms. This is its left Joy-Con, carrying the
+ * left stick, and at 30 ms the stick updated 33 times a second against the
+ * console's 5 ms link and the RF link's ~100 polls a second, which is as
+ * often as the Steam Controller's input changes. Every other mode keeps
+ * 30 ms: the wake's unlock presses are timed in reports.
+ *
+ * ITS CLOCK TICKS ONCE A MILLISECOND. A real left Joy-Con's motion clock
+ * ran at 959 ticks a second, 58 a report at its 17 reports a second
+ * (joycon2l_motion.txt), where the right one's replay steps 48 a report and
+ * the step here was scaled from that. So the dual test steps the
+ * milliseconds a report covers, 10 or 30. The wake's stream keeps 48.
+ *
+ * And only on the console's play link, an event every 5 ms. While it
+ * registers it runs one at 15 ms, still sending setup commands, and the
+ * answers go out over the same link as the reports: at 10 ms the reports
+ * filled the transmit buffers, the last answers never left, and the console
+ * hung up 23 s later without finishing. So the fast rate waits for an
+ * interval of DUAL_FAST_INTERVAL_MAX or less.
  */
+#define REPORT_MS		30
+#define REPORT_TS_STEP		48
+#define DUAL_REPORT_MS		5
+#define DUAL_REPORT_TS_STEP	10
+#define DUAL_SLOW_TS_STEP	30
+#define DUAL_FAST_INTERVAL_MAX	6	/* 1.25 ms units: 7.5 ms */
+
+static bool dual_fast_link(struct bt_conn *conn)
+{
+	struct bt_conn_info info;
+
+	return puck_usb_is_dual() && conn && !bt_conn_get_info(conn, &info) &&
+	       info.le.interval <= DUAL_FAST_INTERVAL_MAX;
+}
+
+/* The last report notified over BLE, for the console's 'v'. */
+static uint8_t g_last_sent[REPORT_LEN];
+static uint32_t g_sent_count;
+
+void switch2_gatt_dump_sent(void)
+{
+	printk("BLE report #%u, as notified:", (unsigned)g_sent_count);
+	for (unsigned i = 0; i < REPORT_LEN; i++) {
+		printk("%s%02x", (i % 16) ? " " : "\n  ", g_last_sent[i]);
+	}
+	printk("\n");
+}
+
 static void report_thread(void *a, void *b, void *c)
 {
 	ARG_UNUSED(a); ARG_UNUSED(b); ARG_UNUSED(c);
 
 	while (1) {
 		uint8_t report[REPORT_LEN];
-		const uint16_t ts_step = 48;
+		const bool dual = dual_fast_link(g_stream_conn);
+		const uint16_t ts_step = dual ? DUAL_REPORT_TS_STEP :
+					 puck_usb_is_dual() ? DUAL_SLOW_TS_STEP :
+					 REPORT_TS_STEP;
+		const k_timeout_t period = K_MSEC(dual ? DUAL_REPORT_MS : REPORT_MS);
 		uint16_t ts_next;
 		int err;
 
@@ -1082,13 +1547,15 @@ static void report_thread(void *a, void *b, void *c)
 			if ((fails++ % 32) == 0) {
 				printk("report notify failed (%d) x%u\n", err, fails);
 			}
-			k_sleep(K_MSEC(30));
+			k_sleep(period);
 			continue;
 		}
 
 		g_imu_ts12 = ts_next;
 		g_report_seq++;
 		g_auto_tick++;
+		memcpy(g_last_sent, report, sizeof(report));
+		g_sent_count++;
 
 		/* Only on a TRANSMITTED report. See HOME_HOLD_REPORTS. */
 		if (g_home_hold > 0) {
@@ -1136,7 +1603,7 @@ static void report_thread(void *a, void *b, void *c)
 			printk("stream: %u reports sent\n", (unsigned)MOTION_FRAMES);
 		}
 
-		k_sleep(K_MSEC(30));
+		k_sleep(period);
 	}
 }
 
@@ -1183,6 +1650,7 @@ static void stream_start(struct bt_conn *conn)
 	g_streaming = true;
 	printk("  *** REPORT STREAM STARTED (notifying from 0x%04X) ***\n",
 	       switch2_gatt_report_handle());
+	boot_record_event(BOOT_EV_BLE_STREAM);
 	wake_timing_mark(WT_STREAM);
 
 	/* If this connection came from a wake request, the console is now
@@ -1340,14 +1808,32 @@ static bool handle_phase6(struct bt_conn *conn, uint8_t cmd, uint8_t subcmd)
 		body = RSP_FEATURE;
 		body_len = sizeof(RSP_FEATURE);
 	} else if (cmd == 0x11 && subcmd == 0x01) {
-		body = RSP_11_01;
+		/* A real left Joy-Con answers 03 here; these are the right's. */
+		static const uint8_t left_11_01[4] = { 0x03, 0x00, 0x00, 0x00 };
+
+		body = puck_usb_is_dual() ? left_11_01 : RSP_11_01;
 		body_len = sizeof(RSP_11_01);
 	} else if (cmd == 0x11 && subcmd == 0x03) {
-		body = RSP_11_03;
+		/* A real left's, given the console's sequence
+		 * (joycon2l_console.txt). Zeros left motion calibration
+		 * waiting forever.
+		 */
+		static const uint8_t left_11_03[sizeof(RSP_11_03)] = {
+			0x01, 0xc0, 0x03, 0x00, 0x00, 0xe7, 0xd0, 0x1c, 0x3b,
+			0x79, 0x22, 0xa0, 0x3a, 0x0a, 0xe8, 0x9c, 0x42, 0x58,
+			0xa0, 0x0b, 0x42, 0x0a, 0xe8, 0x9c, 0x41, 0x58, 0xa0,
+			0x0b, 0x41,
+		};
+
+		body = puck_usb_is_dual() ? left_11_03 : RSP_11_03;
 		body_len = sizeof(RSP_11_03);
 	} else if (cmd == 0x13 && subcmd == 0x01) {
 		body = RSP_13_01;
 		body_len = sizeof(RSP_13_01);
+	} else if (cmd == 0x01 && subcmd == 0x0C && puck_usb_is_dual()) {
+		/* A real left answers with status 0 and nothing else. */
+		send_response_status(conn, cmd, subcmd, 0x00, NULL, 0);
+		return true;
 	} else if (cmd == 0x01 && subcmd == 0x0C) {
 		body = RSP_01_0C;
 		body_len = sizeof(RSP_01_0C);
@@ -1399,17 +1885,40 @@ size_t switch2_pair_reply(uint8_t subcmd, const uint8_t *data, size_t len,
 
 	case SUB_PAIR_LTK2: {
 		uint8_t plain[16], cipher[16];
+		/* the dual test's right Joy-Con answers with its own key */
+		const bool dual = puck_usb_is_dual();
+		bool have;
 
-		if (!g_have_link_key || len < 17) {
+		/*
+		 * Each power-up the console runs the short form, 15/02 and
+		 * 15/03, a challenge on the key it already holds, and only a
+		 * full pairing (15/04) derives one in this boot. Answering
+		 * nothing then made it pair afresh every time, "Paired" on the
+		 * screen. The key from the last pairing is in the main slot.
+		 */
+		if (dual && !g_have_usb_key) {
+			uint8_t wire[16];
+
+			if (switch2_store_load_key(wire)) {
+				for (uint8_t i = 0; i < 16; i++) {
+					g_usb_key_msb[i] = wire[15 - i];
+				}
+				g_have_usb_key = true;
+			}
+		}
+		have = dual ? g_have_usb_key : g_have_link_key;
+
+		if (!have || len < 17) {
 			printk("  USB PAIR/LTK2 cannot answer (haveKey=%d len=%u)\n",
-			       g_have_link_key, (unsigned)len);
+			       have, (unsigned)len);
 			return 0;
 		}
 
 		for (uint8_t i = 0; i < 16; i++) {
 			plain[i] = data[1 + 15 - i];	/* challenge, reversed */
 		}
-		if (bt_encrypt_be(g_link_key_msb, plain, cipher)) {
+		if (bt_encrypt_be(dual ? g_usb_key_msb : g_link_key_msb, plain,
+				  cipher)) {
 			return 0;
 		}
 
@@ -1441,6 +1950,7 @@ static ssize_t wr_65a7(struct bt_conn *conn, const struct bt_gatt_attr *attr,
 {
 	const uint8_t *d = buf;
 	uint8_t cmd, subcmd;
+	bool answered = true;
 
 	hexdump("ATT WRITE", bt_gatt_attr_get_handle(attr), buf, len);
 
@@ -1460,11 +1970,26 @@ static ssize_t wr_65a7(struct bt_conn *conn, const struct bt_gatt_attr *attr,
 	} else if (cmd == 0x07 && subcmd == 0x01) {
 		send_response(conn, 0x07, 0x01, ANNOUNCED_CMD07, sizeof(ANNOUNCED_CMD07));
 	} else if (cmd == 0x10 && subcmd == 0x01) {
-		send_response(conn, 0x10, 0x01, ANNOUNCED_CMD10, sizeof(ANNOUNCED_CMD10));
+		/* the dual test's left Joy-Con: [3], the side, is 00 */
+		uint8_t cmd10[sizeof(ANNOUNCED_CMD10)];
+
+		memcpy(cmd10, ANNOUNCED_CMD10, sizeof(cmd10));
+		if (puck_usb_is_dual()) {
+			cmd10[3] = 0x00;
+		}
+		send_response(conn, 0x10, 0x01, cmd10, sizeof(cmd10));
 	} else if (cmd == 0x16 && subcmd == 0x01) {
 		send_response(conn, 0x16, 0x01, ANNOUNCED_CMD16, sizeof(ANNOUNCED_CMD16));
 	} else if (!handle_phase6(conn, cmd, subcmd)) {
 		printk("  no reply defined for this command yet\n");
+		answered = false;
+	}
+
+	/* What the console asks once the controller is up, and everything it
+	 * asks the dual test's left Joy-Con, registration included.
+	 */
+	if (g_streaming || puck_usb_is_dual()) {
+		boot_record_command(cmd, subcmd, d[25], answered);
 	}
 
 	return len;
@@ -1708,7 +2233,9 @@ static void restore_link_key(void)
 {
 	uint8_t wire[16];
 
-	if (!switch2_store_load_key(wire)) {
+	/* The dual test's BLE side is the left Joy-Con, with its own key. */
+	if (puck_usb_is_dual() ? !switch2_store_load_key_dual(wire)
+			       : !switch2_store_load_key(wire)) {
 		return;
 	}
 
@@ -1722,9 +2249,22 @@ static void restore_link_key(void)
 	       "  (it is installed per-connection by switch2_gatt_connected)\n");
 }
 
+void switch2_gatt_forget_link_key(void)
+{
+	g_have_link_key = false;
+	g_reconnect_stream = false;
+}
+
 int switch2_gatt_init(void)
 {
-	int err = bt_gatt_service_register(&switch2_svc);
+	int err;
+
+	/* Before the table is registered, so it goes up with the left's. */
+	if (puck_usb_is_dual()) {
+		switch2_gatt_use_left_uuids();
+	}
+
+	err = bt_gatt_service_register(&switch2_svc);
 
 	/*
 	 * -EINVAL here means "already registered", which is the normal case on

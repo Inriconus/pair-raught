@@ -14,6 +14,7 @@
 #ifndef PUCK_WAKE_TIMING_H
 #define PUCK_WAKE_TIMING_H
 
+#include <stdbool.h>
 #include <stdint.h>
 
 /* Ordered as a wake normally runs. The values are the record's layout. */
@@ -57,11 +58,60 @@ void wake_timing_dump(void);
  */
 #define BOOT_EV_RF_UP  0xF0	/* the radio went to RF */
 #define BOOT_EV_BLE_UP 0xF1	/* the radio went to BLE */
+#define BOOT_EV_DETACH_JC  0xF2	/* left the bus, to come back as a Joy-Con */
+#define BOOT_EV_DETACH_PRO 0xF3	/* left the bus, to come back as a Pro 2 */
+#define BOOT_EV_ATTACH     0xF4	/* back on the bus after a detach */
+#define BOOT_EV_BLE_CONN   0xF5	/* a BLE central connected */
+#define BOOT_EV_BLE_STREAM 0xF6	/* the console opened the BLE report stream */
+#define BOOT_EV_BLE_REG    0xF7	/* registration over BLE completed */
+#define BOOT_EV_BLE_DISC   0xF8	/* the BLE link went down */
+#define BOOT_EV_BLE_PAIRING   0xF9	/* the console began a pairing ceremony */
+#define BOOT_EV_BLE_ENCRYPTED 0xFA	/* the BLE link was encrypted */
+#define BOOT_EV_BLE_PARAMS 0xFB	/* a value, not a time: see boot_record_params() */
+#define BOOT_EV_PREV_FAULT 0xFC	/* a value: the boot before faulted, see
+				 * boot_record_prev_fault()
+				 */
+#define BOOT_EV_RF_SHARED  0xFD	/* the controller first answered, sharing */
+#define BOOT_EV_RF_COUNTS  0xFE	/* a value: RF polls and replies so far */
+#define BOOT_EV_BLE_REASON 0xEF	/* a value: why the BLE link went down */
+#define BOOT_EV_COMMAND    0xEE	/* a value: see boot_record_command() */
+#define BOOT_EV_MEMREAD    0xED	/* a value: see boot_record_memory_read() */
 
 /* Once per boot, after storage is mounted. */
 void boot_record_init(void);
 
 /* A usbd_msg_type, or one of BOOT_EV_*. Call from thread context. */
 void boot_record_event(uint8_t type);
+
+/*
+ * The BLE connection's parameters as they stand, in units of the link layer:
+ * interval 1.25 ms, latency in events, timeout 10 ms. Recorded as an entry
+ * of its own, so the radio sharing can be sized from what a console asked
+ * for. Call on connection and on every parameter update.
+ */
+void boot_record_params(uint16_t interval, uint16_t latency, uint16_t timeout);
+
+/*
+ * The boot before this one ended in a fatal error: its reason and the stage
+ * it had reached (puck_trace.h). Recorded in THIS boot's events, so it
+ * outlives the next two boots, where the trace keeps it for one.
+ */
+void boot_record_prev_fault(uint8_t reason, uint8_t stage);
+
+/* The RF link's poll and reply counts while sharing the radio, 16 bits each. */
+void boot_record_rf_counts(uint32_t polls, uint32_t replies);
+
+/* The HCI reason a BLE link went down. */
+void boot_record_ble_reason(uint8_t reason);
+
+/*
+ * A handshake command from the console, with the first byte of its data and
+ * whether the puck answered it. The same command repeated is kept once.
+ */
+void boot_record_command(uint8_t cmd, uint8_t subcmd, uint8_t arg,
+			 bool answered);
+
+/* A memory read from the console: its address and length. */
+void boot_record_memory_read(uint32_t addr, uint8_t len);
 
 #endif /* PUCK_WAKE_TIMING_H */

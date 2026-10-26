@@ -43,4 +43,30 @@ void switch2_usb_gave_up(void);
 /* A bus-level event, by enum usbd_msg_type, recorded alongside the rest. */
 void switch2_usb_bus_event(int type);
 
+/*
+ * A TEST: answer as a right Joy-Con 2, which the console gives the Joy-Con
+ * mouse, in place of the Pro Controller 2. Only while off the bus: the
+ * console asks once per connection. See puck_usb_reattach().
+ */
+void switch2_usb_set_jc(bool jc);
+
+/* Whether this identity is answering as the right Joy-Con. */
+bool switch2_usb_jc(void);
+
+/*
+ * The thumbs choose the model: both on the sticks, the Pro Controller 2;
+ * the right one on the trackpad, the Joy-Con. Call with the raw button
+ * word on every report; it asks for a reattach when the choice changes.
+ */
+void switch2_usb_touch(uint32_t buttons);
+
+/*
+ * The Steam Controller's three newest distinct motion samples, oldest
+ * first, in the same frame: the accelerometer at 4096 to the g and the gyro
+ * raw, for the dual test's BLE left Joy-Con, whose packed motion section
+ * carries them in fields of its own. In the dual test the motion is the
+ * left one's, and the right one reads still. False with no controller live.
+ */
+bool switch2_motion_left_samples(int16_t a[3][3], int16_t g[3][3]);
+
 #endif /* SWITCH2_USB_H */

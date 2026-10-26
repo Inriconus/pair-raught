@@ -43,12 +43,19 @@
 #define TB_L4      0x00020000u
 #define TB_L5      0x00040000u
 #define TB_LB      0x00080000u
+#define TB_RSTICKT 0x00100000u	/* right stick touch, a thumb resting on it */
 #define TB_RPADT   0x00200000u	/* right pad touch */
 #define TB_RPADC   0x00400000u	/* right pad click */
 #define TB_R2      0x00800000u	/* full trigger pull, digital */
+#define TB_LSTICKT 0x01000000u	/* left stick touch */
 #define TB_LPADT   0x02000000u
 #define TB_LPADC   0x04000000u
 #define TB_L2      0x08000000u
+/*
+ * Not named in triton.h, read off a live controller on 2026-10-22: the two
+ * stick touches above, and 0x10000000 and 0x20000000, which are set while
+ * the controller is held and clear when it is put down, the grip sensors.
+ */
 
 /* All four back paddles, the mode-switch chord guard. */
 #define CHORD_BACK4 (TB_R4 | TB_L4 | TB_R5 | TB_L5)
@@ -61,6 +68,7 @@ struct puck_input {
 	int16_t lx, ly;		/* left stick, signed 16-bit */
 	int16_t rx, ry;		/* right stick */
 	uint8_t lt, rt;		/* triggers, full-scale 0..255 */
+	int16_t lpx, lpy;	/* left trackpad, absolute; see TB_LPADT */
 	int16_t rpx, rpy;	/* right trackpad, absolute; see TB_RPADT */
 	int16_t ax, ay, az;	/* accelerometer, raw sensor frame */
 	int16_t gx, gy, gz;	/* gyroscope, raw sensor frame */
@@ -69,9 +77,22 @@ struct puck_input {
 
 /* Decode one 0x45/0x42 report body into `slot`'s state. `rep` points at the
  * report id, so field offsets are relative to rep[2] exactly as in the
- * Arduino build's decoders.
+ * Arduino build's decoders. `len` is how much of it arrived: the motion is
+ * taken only from a report long enough to carry it, and otherwise held.
+ * Returns true if the report carried motion.
  */
-void puck_input_update(int slot, const uint8_t *rep);
+bool puck_input_update(int slot, const uint8_t *rep, int len);
+
+/* One motion sample, raw sensor frame. */
+struct puck_imu {
+	int16_t ax, ay, az;
+	int16_t gx, gy, gz;
+};
+
+#define PUCK_IMU_HIST 8
+
+/* The newest `n` distinct motion samples, newest first. Returns how many. */
+int puck_input_imu_recent(int slot, struct puck_imu *out, int n);
 
 /* Read a slot's current state. Returns false if nothing has been decoded. */
 bool puck_input_get(int slot, struct puck_input *out);

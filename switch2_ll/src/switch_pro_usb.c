@@ -29,6 +29,7 @@
 #include "switch_pro.h"
 #include "puck_input.h"
 #include "switch2_store.h"
+#include "switch2_usb.h"
 #include "puck_rumble.h"
 #include "puck_settings.h"
 #include "rf_link.h"
@@ -156,6 +157,10 @@ static const struct device *pro_dev;
 static uint8_t g_report_mode;	/* 0 until subcommand 0x03 selects 0x30 */
 static uint8_t g_timer;
 static uint32_t g_last_stream_ms;
+static uint32_t g_live_ms;	/* the controller last answered */
+
+/* How long the stream outlives the controller; see switch_pro_usb_task(). */
+#define STREAM_DARK_MS 1000
 static uint32_t g_rx_reports;
 static uint32_t g_tx_reports;
 
@@ -1090,6 +1095,19 @@ void switch_pro_usb_task(void)
 	if (g_report_mode != 0x30) {
 		return;		/* the console has not asked for input yet */
 	}
+
+	/*
+	 * NOTHING TO SAY WITH NO CONTROLLER. Once streaming, every report is
+	 * activity to Windows: plugged into a PC with the Steam Controller off,
+	 * a frozen pad kept a locked session's monitors lit all night. So the
+	 * stream stops a second after the controller goes dark, long enough
+	 * for the released state to land, and starts again when it answers.
+	 */
+	if (rf_link_slot_live(0)) {
+		g_live_ms = now;
+	} else if ((now - g_live_ms) > STREAM_DARK_MS) {
+		return;
+	}
 	if ((now - g_last_stream_ms) < STREAM_MS) {
 		return;
 	}
@@ -1199,18 +1217,14 @@ static uint8_t g_prev_btns;
  * It would not be fine in the RF poll, which runs far more often and has the
  * radio waiting on it. Keep float out of that path.
  */
-void switch_pro_mouse_task(void)
+uint8_t switch_pro_mouse_step(int *out_dx, int *out_dy)
 {
 	struct puck_input in;
 	bool touching;
 	float mx = 0.0f, my = 0.0f;
 	float fx, fy;
 	int dx, dy;
-	uint8_t btns;
 
-	if (!mouse_dev) {
-		return;
-	}
 	if (!live_input(&in)) {
 		/*
 		 * No controller. Stop any glide and let go of the buttons rather
@@ -1275,12 +1289,26 @@ void switch_pro_mouse_task(void)
 	g_carry_x = fx - (float)dx;
 	g_carry_y = fy - (float)dy;
 
-	dx = CLAMP(dx, -127, 127);
-	dy = CLAMP(dy, -127, 127);
+	*out_dx = CLAMP(dx, -127, 127);
+	*out_dy = CLAMP(dy, -127, 127);
 
 	/* Right pad click = left button, left pad click = right button. */
-	btns = ((in.buttons & TB_RPADC) ? 0x01 : 0) |
+	return ((in.buttons & TB_RPADC) ? 0x01 : 0) |
 	       ((in.buttons & TB_LPADC) ? 0x02 : 0);
+}
+
+void switch_pro_mouse_task(void)
+{
+	int dx, dy;
+	uint8_t btns;
+
+	/* Not in the Joy-Con test, whose report carries the same movement:
+	 * two readers would split it.
+	 */
+	if (!mouse_dev || switch2_usb_jc()) {
+		return;
+	}
+	btns = switch_pro_mouse_step(&dx, &dy);
 
 	if (dx == 0 && dy == 0 && btns == g_prev_btns) {
 		return;		/* nothing to say */

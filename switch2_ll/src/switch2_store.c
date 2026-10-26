@@ -354,7 +354,8 @@ uint8_t switch2_store_load_usb_mode(void)
 					 : PUCK_USB_MODE_DONGLE;
 	}
 	if (v == PUCK_USB_MODE_DONGLE || v == PUCK_USB_MODE_MOUSE ||
-	    v == PUCK_USB_MODE_PRO1) {
+	    v == PUCK_USB_MODE_PRO1 || v == PUCK_USB_MODE_DUAL ||
+	    v == PUCK_USB_MODE_DUAL_PC) {
 		return v;
 	}
 	return PUCK_USB_MODE_PRO;
@@ -403,11 +404,13 @@ uint8_t switch2_store_take_usb_mode(void)
 {
 	uint8_t v = switch2_store_load_usb_mode();
 
-	/* The dongle, the mouse and the one-boot Switch 1 identity are all
-	 * temporary excursions: one boot, then back to being a Pro Controller.
+	/* The dongle, the mouse and the one-boot identities are all temporary
+	 * excursions: one boot, then back to being a Pro Controller.
 	 */
 	if ((v == PUCK_USB_MODE_DONGLE || v == PUCK_USB_MODE_MOUSE ||
-	     v == PUCK_USB_MODE_PRO1) && g_mounted) {
+	     v == PUCK_USB_MODE_PRO1 || v == PUCK_USB_MODE_DUAL ||
+	     v == PUCK_USB_MODE_DUAL_PC) &&
+	    g_mounted) {
 		nvs_delete(&fs, NVS_ID_USB_MODE);
 	}
 	return v;
@@ -671,6 +674,29 @@ bool switch2_store_load_wake_timing(void *rec, size_t len)
 
 /* The boot records (see puck_wake_timing.c). A few writes per boot. */
 #define NVS_ID_BOOT_RECORDS 36
+
+/*
+ * The dual test's left Joy-Con's link key, kept apart from NVS_ID_LINK_KEY,
+ * which holds the key the wake uses: the left Joy-Con is a second
+ * controller, registered with a key of its own.
+ */
+#define NVS_ID_LINK_KEY_DUAL 37
+
+int switch2_store_save_key_dual(const uint8_t key[16])
+{
+	if (!g_mounted) {
+		return -ENODEV;
+	}
+	return nvs_write(&fs, NVS_ID_LINK_KEY_DUAL, key, 16) < 0 ? -EIO : 0;
+}
+
+bool switch2_store_load_key_dual(uint8_t key[16])
+{
+	if (!g_mounted) {
+		return false;
+	}
+	return nvs_read(&fs, NVS_ID_LINK_KEY_DUAL, key, 16) == 16;
+}
 
 int switch2_store_save_boot_records(const void *rec, size_t len)
 {

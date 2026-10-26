@@ -140,7 +140,7 @@ void wake_timing_mark(enum wake_mark m)
 /* ---- Boot records ------------------------------------------------------ */
 
 #define BR_BOOTS  3	/* this boot and the two before it */
-#define BR_EVENTS 12	/* the most recent events of each boot */
+#define BR_EVENTS 64	/* the most recent events of each boot */
 
 struct boot_rec {
 	uint32_t boot_no;	/* 0 = unused */
@@ -189,6 +189,73 @@ void boot_record_event(uint8_t type)
 	k_work_reschedule(&g_boot_save_work, K_MSEC(1000));
 }
 
+/*
+ * Packed into the entry's ms field, which it has no use for: interval in
+ * 12 bits, latency in 10, timeout in 10. The link layer's limits fit (3200,
+ * 499, and 3200 clamped to 1023, a 10.23 s timeout being plenty to read).
+ */
+/* An entry whose ms field carries a value instead of a time. */
+static void boot_record_value(uint8_t type, uint32_t value)
+{
+	struct boot_rec *b = &g_boots[0];
+	uint16_t i;
+
+	if (!g_boots_ready) {
+		return;
+	}
+	i = b->total % BR_EVENTS;
+	b->type[i] = type;
+	b->ms[i] = value;
+	b->total++;
+	k_work_reschedule(&g_boot_save_work, K_MSEC(1000));
+}
+
+void boot_record_params(uint16_t interval, uint16_t latency, uint16_t timeout)
+{
+	boot_record_value(BOOT_EV_BLE_PARAMS,
+			  (uint32_t)MIN(interval, 0xFFFu) |
+			  ((uint32_t)MIN(latency, 0x3FFu) << 12) |
+			  ((uint32_t)MIN(timeout, 0x3FFu) << 22));
+}
+
+void boot_record_prev_fault(uint8_t reason, uint8_t stage)
+{
+	boot_record_value(BOOT_EV_PREV_FAULT,
+			  (uint32_t)reason | ((uint32_t)stage << 8));
+}
+
+void boot_record_rf_counts(uint32_t polls, uint32_t replies)
+{
+	boot_record_value(BOOT_EV_RF_COUNTS,
+			  ((uint32_t)MIN(polls, 0xFFFFu) << 16) |
+			  MIN(replies, 0xFFFFu));
+}
+
+void boot_record_ble_reason(uint8_t reason)
+{
+	boot_record_value(BOOT_EV_BLE_REASON, reason);
+}
+
+void boot_record_command(uint8_t cmd, uint8_t subcmd, uint8_t arg,
+			 bool answered)
+{
+	static uint32_t last = UINT32_MAX;
+	uint32_t v = cmd | ((uint32_t)subcmd << 8) | ((uint32_t)arg << 16) |
+		     ((uint32_t)answered << 24);
+
+	if (v == last) {
+		return;
+	}
+	last = v;
+	boot_record_value(BOOT_EV_COMMAND, v);
+}
+
+void boot_record_memory_read(uint32_t addr, uint8_t len)
+{
+	boot_record_value(BOOT_EV_MEMREAD,
+			  (addr & 0xFFFFFFu) | ((uint32_t)len << 24));
+}
+
 static const char *ev_name(uint8_t t)
 {
 	static const char *const usb[] = {
@@ -204,6 +271,36 @@ static const char *ev_name(uint8_t t)
 	}
 	if (t == BOOT_EV_BLE_UP) {
 		return "radio to BLE";
+	}
+	if (t == BOOT_EV_DETACH_JC) {
+		return "USB detach, to be a Joy-Con";
+	}
+	if (t == BOOT_EV_DETACH_PRO) {
+		return "USB detach, to be a Pro Controller 2";
+	}
+	if (t == BOOT_EV_ATTACH) {
+		return "USB attach";
+	}
+	if (t == BOOT_EV_BLE_CONN) {
+		return "BLE connected";
+	}
+	if (t == BOOT_EV_BLE_STREAM) {
+		return "BLE report stream opened";
+	}
+	if (t == BOOT_EV_BLE_REG) {
+		return "BLE registration complete";
+	}
+	if (t == BOOT_EV_BLE_DISC) {
+		return "BLE disconnected";
+	}
+	if (t == BOOT_EV_BLE_PAIRING) {
+		return "BLE pairing ceremony begun by the console";
+	}
+	if (t == BOOT_EV_BLE_ENCRYPTED) {
+		return "BLE link encrypted";
+	}
+	if (t == BOOT_EV_RF_SHARED) {
+		return "Steam Controller answering, radio shared with BLE";
 	}
 	return "other USB event";
 }
@@ -223,8 +320,51 @@ static void boot_records_dump(void)
 		       b->total > BR_EVENTS ? ", oldest dropped" : "");
 		for (uint16_t k = first; k < b->total; k++) {
 			uint16_t i = k % BR_EVENTS;
+			uint32_t v = b->ms[i];
 
-			printk("  %u ms: %s\n", b->ms[i], ev_name(b->type[i]));
+			/* This one's ms field carries the parameters instead. */
+			if (b->type[i] == BOOT_EV_BLE_PARAMS) {
+				unsigned iv = v & 0xFFF;
+
+				printk("  (then) BLE parameters: interval %u.%02u ms, "
+				       "latency %u, timeout %u ms\n",
+				       iv * 125 / 100, iv * 125 % 100,
+				       (unsigned)((v >> 12) & 0x3FF),
+				       (unsigned)((v >> 22) * 10));
+				continue;
+			}
+			if (b->type[i] == BOOT_EV_RF_COUNTS) {
+				printk("  (then) RF shared: %u polls, %u replies\n",
+				       (unsigned)(v >> 16), (unsigned)(v & 0xFFFF));
+				continue;
+			}
+			if (b->type[i] == BOOT_EV_BLE_REASON) {
+				printk("  (then) BLE down, reason 0x%02X\n",
+				       (unsigned)(v & 0xFF));
+				continue;
+			}
+			if (b->type[i] == BOOT_EV_MEMREAD) {
+				printk("  (then) console read 0x%06X, %u bytes\n",
+				       (unsigned)(v & 0xFFFFFF),
+				       (unsigned)(v >> 24));
+				continue;
+			}
+			if (b->type[i] == BOOT_EV_COMMAND) {
+				printk("  (then) console sent %02X/%02X, data %02X..., "
+				       "%s\n", (unsigned)(v & 0xFF),
+				       (unsigned)((v >> 8) & 0xFF),
+				       (unsigned)((v >> 16) & 0xFF),
+				       (v >> 24) ? "answered" : "NO REPLY");
+				continue;
+			}
+			if (b->type[i] == BOOT_EV_PREV_FAULT) {
+				printk("  (at boot) THE BOOT BEFORE FAULTED: "
+				       "reason %u, at stage %u\n",
+				       (unsigned)(v & 0xFF),
+				       (unsigned)((v >> 8) & 0xFF));
+				continue;
+			}
+			printk("  %u ms: %s\n", v, ev_name(b->type[i]));
 		}
 	}
 }

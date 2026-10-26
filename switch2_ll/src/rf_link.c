@@ -40,6 +40,7 @@
 #include "puck_input.h"
 #include "switch2_gatt.h"
 #include "switch_pro_usb.h"
+#include "switch2_usb.h"
 #include "puck_trace.h"
 #include "switch2_store.h"
 #include "puck_settings.h"
@@ -276,7 +277,8 @@ bool rf_link_beacon(int slot, bool discovery)
 	rf_wait_disabled();
 	NRF_RADIO->EVENTS_DISABLED = 0;
 
-	if (got) {
+	/* Not from the radio interrupt, when sharing with BLE: printk blocks. */
+	if (got && !k_is_in_isr()) {
 		printk("rf: REPLY#%u slot%d crc%d len%u:", (unsigned)g_replies,
 		       slot, rcrc, rlen);
 		for (uint8_t i = 0; i < rn; i++) {
@@ -455,7 +457,7 @@ static uint8_t build_poll(int slot, uint8_t *p)
 	 * yet; when they are, they belong here too, and 0x30 must NOT land,
 	 * because landing it freezes the gyro.
 	 */
-	land01 = (rid == 0x9F);
+	land01 = (rid == 0x9F) || (rid == 0x87 && len && data[0] == 0x30);
 
 	if (land01) {
 		p[1] = (uint8_t)(2 + len);
@@ -482,6 +484,7 @@ static uint8_t build_poll(int slot, uint8_t *p)
  *   back-4 + L3 + R3     register with a console
  *   back-4 + L1 + R1     swap the USB identity and reboot
  *   back-4 + L2 + R2     Pro Controller 2 <-> Pro Controller + mouse, reboot
+ *   TEST, both sticks or right pad touched: Pro Controller 2 or right Joy-Con
  *
  * Read off the raw Steam Controller button word before anything masks it, and
  * timed rather than counted, since the poll rate varies. Each fires once per
@@ -660,6 +663,33 @@ static void chord_check(int slot, const uint8_t *rep)
 	}
 
 	/*
+	 * TEST, not a chord: as a Pro Controller 2 the thumbs choose the
+	 * model, both on the sticks a Pro Controller 2 and the right one on
+	 * the trackpad a right Joy-Con with its mouse. See switch2_usb_touch().
+	 * Slot 0 only, the one the identity reads.
+	 */
+	if (slot == 0 && puck_usb_is_pro2() && !puck_usb_is_dual()) {
+		switch2_usb_touch(b);
+	}
+
+	/*
+	 * The dual test: a press on the left Joy-Con's half (the d-pad, LB,
+	 * LT, Menu as Minus, the left stick click) brings it back if it is
+	 * off the console, as a press on a real Joy-Con does. On the press,
+	 * not while held.
+	 */
+	if (slot == 0 && puck_usb_is_dual()) {
+		static uint32_t prev;
+		const uint32_t left = TB_DUP | TB_DDN | TB_DLF | TB_DRT |
+				      TB_LB | TB_L2 | TB_MENU | TB_L3;
+
+		if ((b & left) & ~prev) {
+			switch2_dual_left_pressed();
+		}
+		prev = b & left;
+	}
+
+	/*
 	 * All four back paddles + both triggers, pulled all the way: the USB
 	 * mouse.
 	 *
@@ -714,6 +744,10 @@ static void chord_check(int slot, const uint8_t *rep)
  * `idx` is int rather than uint8_t on purpose. A length byte of 0xFE would
  * wrap `idx += tlen + 2` mod 256 and spin forever, hanging USB.
  */
+/* Reports that carried the motion, and ones too short to; see the status. */
+static uint32_t g_motion_full, g_motion_short;
+static uint8_t g_short_len;
+
 static void rf_decode_f1(int slot, uint8_t rxlen)
 {
 	int idx = 3;
@@ -752,7 +786,16 @@ static void rf_decode_f1(int slot, uint8_t rxlen)
 			 * reads. That is what makes the puck a CONTROLLER
 			 * rather than a relay.
 			 */
-			puck_input_update(slot, rep);
+			{
+				int got = MIN((int)tlen, end - (idx + 2));
+
+				if (puck_input_update(slot, rep, got)) {
+					g_motion_full++;
+				} else {
+					g_motion_short++;
+					g_short_len = (uint8_t)got;
+				}
+			}
 
 			puck_hid_send_input(slot, rep[0], rep + 1,
 					    (uint16_t)(tlen - 1));
@@ -777,9 +820,39 @@ static void rf_decode_f1(int slot, uint8_t rxlen)
  *
  * Returns the reply length, or 0 on a silent poll.
  */
-static uint8_t rf_poll_slot(int slot)
+/*
+ * HOW LONG A POLL HOLDS THE RADIO, from the first register write to the
+ * radio disabled again, split by whether the controller answered. This is
+ * the slot the RF link would need if it shared the radio with BLE instead
+ * of taking it over. Printed by rf_link_dump().
+ */
+struct poll_time {
+	uint32_t n, sum, min, max;
+};
+
+static struct poll_time g_pt_reply, g_pt_silent;
+
+static void poll_time_add(struct poll_time *p, uint32_t us)
+{
+	p->n++;
+	p->sum += us;
+	if (p->n == 1 || us < p->min) {
+		p->min = us;
+	}
+	if (us > p->max) {
+		p->max = us;
+	}
+}
+
+/*
+ * The radio half of a poll: send it, listen up to rx_win_us, and return the
+ * length of an F-type reply left in rfrx, or 0. Prints nothing and takes no
+ * locks but the relay's spinlock, so it can run in the radio interrupt.
+ */
+static uint8_t rf_poll_radio(int slot, uint32_t rx_win_us)
 {
 	uint8_t s1 = (uint8_t)(((g_poll_pid[slot]++ & 3) << 1) | 1);
+	uint32_t t_start = rf_micros();
 	uint32_t t0;
 	uint8_t plen;
 	uint8_t rxlen = 0;
@@ -816,7 +889,7 @@ static uint8_t rf_poll_slot(int slot)
 	 * no-reply poll then no longer fits inside the 4 ms cycle.
 	 */
 	t0 = rf_micros();
-	while (!NRF_RADIO->EVENTS_END && (rf_micros() - t0) < RF_RX_WIN_US) {
+	while (!NRF_RADIO->EVENTS_END && (rf_micros() - t0) < rx_win_us) {
 	}
 
 	if (NRF_RADIO->EVENTS_END) {
@@ -825,32 +898,17 @@ static uint8_t rf_poll_slot(int slot)
 		NRF_RADIO->EVENTS_END = 0;
 		rxlen = rfrx[0];
 
+		/*
+		 * Only F-type replies (0xF1 input, 0xF2 disconnect, 0xF3
+		 * status) count as a bonded controller. Every puck shares the
+		 * "ibex" address and CRC config, so a second puck's E-type
+		 * beacon lands here too, and without this gate its traffic
+		 * would mark the link alive.
+		 */
 		if (!crcok) {
 			g_crc_bad++;
 			rxlen = 0;
-		} else if (rxlen && rxlen <= 96) {
-			/*
-			 * Only F-type replies (0xF1 input, 0xF2 disconnect,
-			 * 0xF3 status) count as a bonded controller. Every puck
-			 * shares the "ibex" address and CRC config, so a second
-			 * puck's E-type beacon lands here too, and without this
-			 * gate its traffic would mark the link alive.
-			 */
-			uint8_t rtype = rfrx[2];
-
-			if (rtype >= 0xF0) {
-				puck_trace_stage(TR_RF_LIVE);
-				wake_timing_mark(WT_RF_LIVE);
-				g_link_ms[slot] = k_uptime_get_32();
-				g_replies++;
-				if (rtype == 0xF1) {
-					g_f1[slot]++;
-					rf_decode_f1(slot, rxlen);
-				}
-			} else {
-				rxlen = 0;
-			}
-		} else {
+		} else if (!rxlen || rxlen > 96 || rfrx[2] < 0xF0) {
 			rxlen = 0;
 		}
 	}
@@ -858,7 +916,195 @@ static uint8_t rf_poll_slot(int slot)
 	NRF_RADIO->TASKS_DISABLE = 1;
 	rf_wait_disabled();
 	NRF_RADIO->EVENTS_DISABLED = 0;
+	poll_time_add(rxlen ? &g_pt_reply : &g_pt_silent,
+		      rf_micros() - t_start);
 	return rxlen;
+}
+
+/*
+ * The rest of a poll, once the radio is down: an F-type reply of rxlen in
+ * rfrx marks the controller live and, for 0xF1, carries its input. Separate
+ * from rf_poll_radio() so that half can run between BLE events, in the
+ * radio interrupt, and this one in the RF thread.
+ */
+/*
+ * TURN THE CONTROLLER'S MOTION ON. Since its mid-2026 update (report 0x42)
+ * the controller samples its IMU once at connect and then repeats that
+ * reading, timestamp and all, until a host sets register 0x30. Steam does,
+ * but its settings are answered here and never relayed. So the puck sets it,
+ * to SDL's raw accelerometer and gyro, on connect and every few seconds.
+ */
+#define IMU_MODE_RAW	0x18
+#define IMU_ON_EVERY_MS	5000u
+
+static uint32_t g_imu_on_ms[PUCK_HID_SLOTS];
+
+static void rf_imu_on(int slot, bool connected_now)
+{
+	static const uint8_t IMU_ON[] = { 0x30, IMU_MODE_RAW, 0x00 };
+	uint32_t now = k_uptime_get_32();
+
+	if (!connected_now && now - g_imu_on_ms[slot] < IMU_ON_EVERY_MS) {
+		return;
+	}
+	g_imu_on_ms[slot] = now;
+	rf_link_relay(slot, 0x87, IMU_ON, sizeof(IMU_ON), 1);
+}
+
+static void rf_poll_process(int slot, uint8_t rxlen)
+{
+	bool was_live = rf_link_slot_live(slot);
+
+	puck_trace_stage(TR_RF_LIVE);
+	wake_timing_mark(WT_RF_LIVE);
+	g_link_ms[slot] = k_uptime_get_32();
+	rf_imu_on(slot, !was_live);
+	g_replies++;
+	if (rfrx[2] == 0xF1) {
+		g_f1[slot]++;
+		rf_decode_f1(slot, rxlen);
+	}
+}
+
+static uint8_t rf_poll_slot(int slot)
+{
+	uint8_t rxlen = rf_poll_radio(slot, RF_RX_WIN_US);
+
+	if (rxlen) {
+		rf_poll_process(slot, rxlen);
+	}
+	return rxlen;
+}
+
+/*
+ * SHARING THE RADIO WITH BLE. Normally the RF link and BLE take the radio in
+ * turns, one switched off while the other runs. Shared, BLE stays up and the
+ * RF link works between its events: the BLE controller calls
+ * raught_radio_idle_hook() at the end of each one (patches/
+ * lll-radio-idle-hook.patch), with the radio idle and nothing else allowed
+ * to start until the hook returns.
+ *
+ * A console's connection to a Joy-Con runs an event every 5 ms, each taking
+ * the radio for about a millisecond. An answered poll takes 0.48 ms on
+ * average (rf_link_dump), so one fits in each gap with room to spare. The
+ * hook polls at most every RF_SHARE_PERIOD_US, the rate the RF thread polls
+ * at alone, and listens RF_SHARE_RX_WIN_US, shorter than alone, so even a
+ * silent poll ends well before the next BLE event.
+ *
+ * Only slot 0, the controller the identities read, and only the radio half
+ * of a poll happens here, in the radio interrupt. The rest, decoding and
+ * chords, waits for the RF thread, woken by g_share_sem.
+ */
+#define RF_SHARE_PERIOD_US	9500u
+#define RF_SHARE_RX_WIN_US	1000u
+#define RF_SHARE_BEACON_US	250000u
+
+static volatile bool g_shared;
+static uint32_t g_share_last_us, g_share_beacon_us;
+static uint8_t g_share_rx[RF_BUF_LEN];
+static volatile uint8_t g_share_rxlen;
+static uint32_t g_share_hooks, g_share_polls;
+static K_SEM_DEFINE(g_share_sem, 0, 1);
+
+void raught_radio_idle_hook(void)
+{
+	uint32_t now;
+	uint8_t rxlen;
+
+	if (!g_shared) {
+		return;
+	}
+	g_share_hooks++;
+	if (!puck_hid_bond(0)) {
+		return;
+	}
+	now = rf_micros();
+	if (g_share_last_us && now - g_share_last_us < RF_SHARE_PERIOD_US) {
+		return;
+	}
+	g_share_last_us = now;
+
+	/* Dark: a discovery beacon now and then, as rf_link_task() sends. */
+	if (!rf_link_slot_live(0) &&
+	    now - g_share_beacon_us >= RF_SHARE_BEACON_US) {
+		g_share_beacon_us = now;
+		rf_link_beacon(0, true);
+	} else {
+		g_share_polls++;
+		rxlen = rf_poll_radio(0, RF_SHARE_RX_WIN_US);
+		if (rxlen) {
+			memcpy(g_share_rx, rfrx, MIN((unsigned)rxlen + 2u,
+						     sizeof(g_share_rx)));
+			g_share_rxlen = rxlen;
+			k_sem_give(&g_share_sem);
+		}
+	}
+	rf_radio_release();
+}
+
+/*
+ * Begin sharing: the clock, the crystal and the session addresses the RF
+ * link needs, without taking the radio from BLE. From thread context, after
+ * bt_enable().
+ */
+void rf_link_share_start(void)
+{
+	rf_time_init();
+	if (rf_hfclk_on() == 0) {
+		printk("rf: sharing the radio with BLE\n");
+	}
+	rf_link_init();
+	g_shared = true;
+}
+
+bool rf_link_shared(void)
+{
+	return g_shared;
+}
+
+/* While sharing, the poll and reply counts into the boot record. */
+void rf_link_note_counts(void)
+{
+	if (g_shared) {
+		boot_record_rf_counts(g_share_polls, g_replies);
+	}
+}
+
+/* The RF thread's half while shared: process what the hook received. */
+static void rf_share_task(void)
+{
+	static uint32_t last_report, last_note;
+	static bool noted_live;
+	uint32_t now;
+
+	if (k_sem_take(&g_share_sem, K_MSEC(10)) == 0 && g_share_rxlen) {
+		uint8_t rxlen = g_share_rxlen;
+
+		g_share_rxlen = 0;
+		memcpy(rfrx, g_share_rx, MIN((unsigned)rxlen + 2u, sizeof(rfrx)));
+		rf_poll_process(0, rxlen);
+		if (!noted_live) {
+			noted_live = true;
+			boot_record_event(BOOT_EV_RF_SHARED);
+		}
+	}
+
+	now = k_uptime_get_32();
+	if (now - last_note >= 20000) {
+		last_note = now;
+		rf_link_note_counts();
+	}
+	if (now - last_report >= 2000) {
+		last_report = now;
+		printk("rf shared: %u hooks, %u polls, %u replies, %u crc-bad, "
+		       "slot0 %s, motion %u full %u short (last %u bytes)\n",
+		       (unsigned)g_share_hooks,
+		       (unsigned)g_share_polls, (unsigned)g_replies,
+		       (unsigned)g_crc_bad,
+		       rf_link_slot_live(0) ? "LIVE" : "dark",
+		       (unsigned)g_motion_full, (unsigned)g_motion_short,
+		       (unsigned)g_short_len);
+	}
 }
 
 bool rf_link_slot_live(int slot)
@@ -980,6 +1226,14 @@ static void rf_thread_fn(void *a, void *b, void *c)
 	ARG_UNUSED(a); ARG_UNUSED(b); ARG_UNUSED(c);
 
 	while (1) {
+		/* Sharing the radio with BLE: the hook polls, this decodes. */
+		if (g_shared) {
+			rf_share_task();
+			switch_pro_usb_task();
+			switch_pro_mouse_task();
+			continue;
+		}
+
 		if (!g_active) {
 			/*
 			 * The radio is elsewhere (BLE, or not started yet), but
@@ -1050,6 +1304,19 @@ void rf_link_dump(void)
 		       (char *)rec + 8, g_sess_base[s][0], g_sess_base[s][1],
 		       g_sess_base[s][2], g_sess_base[s][3], g_sess_prefix[s],
 		       rf_link_slot_live(s) ? "LIVE" : "dark", (unsigned)g_f1[s]);
+	}
+
+	/* The radio time per poll, see poll_time_add(). */
+	{
+		const struct poll_time *p[2] = { &g_pt_reply, &g_pt_silent };
+		static const char *const what[2] = { "answered", "silent" };
+
+		for (int k = 0; k < 2; k++) {
+			printk("  poll time, %s: n=%u min=%u avg=%u max=%u us\n",
+			       what[k], (unsigned)p[k]->n, (unsigned)p[k]->min,
+			       p[k]->n ? (unsigned)(p[k]->sum / p[k]->n) : 0u,
+			       (unsigned)p[k]->max);
+		}
 	}
 }
 

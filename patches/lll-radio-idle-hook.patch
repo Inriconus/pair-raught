@@ -1,0 +1,31 @@
+diff --git a/subsys/bluetooth/controller/ll_sw/nordic/lll/lll.c b/subsys/bluetooth/controller/ll_sw/nordic/lll/lll.c
+index 0ae21070aa6..13521c78655 100644
+--- a/subsys/bluetooth/controller/ll_sw/nordic/lll/lll.c
++++ b/subsys/bluetooth/controller/ll_sw/nordic/lll/lll.c
+@@ -817,6 +817,18 @@ void lll_isr_done(void *param)
+ 	lll_isr_abort(param);
+ }
+ 
++/*
++ * Pair-Raught: the radio is idle here, with the controller's timers and PPI
++ * stopped and its interrupt pointed at isr_race, but HFXO still running and
++ * lll_done() not yet called, so no other event can begin. An application
++ * radio protocol may use NRF_RADIO in this hook, restoring the registers
++ * radio_stop() lists to their power-on values before it returns. Weak and
++ * empty unless the application defines it.
++ */
++__weak void raught_radio_idle_hook(void)
++{
++}
++
+ void lll_isr_cleanup(void *param)
+ {
+ 	int err;
+@@ -828,6 +840,7 @@ void lll_isr_cleanup(void *param)
+ 
+ 	radio_tmr_stop();
+ 	radio_stop();
++	raught_radio_idle_hook();
+ 
+ 	err = lll_hfclock_off();
+ 	LL_ASSERT_ERR(err >= 0);

@@ -63,4 +63,10 @@ void rf_set_addr(const uint8_t b4[4], uint8_t prefix);
 void rf_config(uint8_t ch);
 void rf_wait_disabled(void);
 
+/* Give the radio back to the BLE controller after using it between its
+ * events: every register the RF link writes at its power-on value, and the
+ * events cleared. See rf_radio.c.
+ */
+void rf_radio_release(void);
+
 #endif /* RF_RADIO_H */

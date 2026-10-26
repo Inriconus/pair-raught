@@ -36,6 +36,10 @@ int switch2_store_erase_all(void);
  */
 int switch2_store_save_key(const uint8_t key[16]);
 
+/* The dual test's left Joy-Con's key, in a slot of its own. */
+int switch2_store_save_key_dual(const uint8_t key[16]);
+bool switch2_store_load_key_dual(uint8_t key[16]);
+
 /* Load the stored key. Returns false if none has been saved. */
 bool switch2_store_load_key(uint8_t key[16]);
 
@@ -106,6 +110,21 @@ int switch2_store_clear_bond(int slot);
  * power-up is a Pro Controller 2 again.
  */
 #define PUCK_USB_MODE_PRO1   3
+
+/*
+ * TEST, one boot: the dual test. USB is a right Joy-Con, BLE a left one,
+ * the radio stays on BLE and no Steam Controller is used; both halves send
+ * test patterns. Asks whether the console pairs a USB right and a BLE left
+ * from one puck, and which connection it takes the left stick from. Armed
+ * from the serial console with $action dualtest, and run on the next
+ * power-up, so it can be carried to a console.
+ */
+#define PUCK_USB_MODE_DUAL   4
+
+/* The dual test plugged into a PC, with the serial console, to watch the BLE
+ * left Joy-Con live. $action dualpc, one boot.
+ */
+#define PUCK_USB_MODE_DUAL_PC 5
 
 int switch2_store_save_usb_mode(uint8_t mode);
 uint8_t switch2_store_load_usb_mode(void);

@@ -50,6 +50,9 @@
  */
 const uint8_t *puck_addr(void);
 
+/* The dual test's left Joy-Con's address, a second controller's. */
+const uint8_t *puck_addr_left(void);
+
 /*
  * A stored attribute value. One pair of read/write handlers serves the whole
  * table by hanging one of these off each attribute's user_data.
@@ -155,6 +158,14 @@ void switch2_gatt_cycle_unlock_button(void);
  */
 void switch2_gatt_set_registering(bool on);
 
+/* Stop offering the stored link key, for a console that has forgotten the
+ * puck and will register it afresh. Flash keeps it until a new one replaces it.
+ */
+void switch2_gatt_forget_link_key(void);
+
+/* Print the last input report notified over BLE. Console key 'v'. */
+void switch2_gatt_dump_sent(void);
+
 /* Mark that advertising was started AS a wake action, so the unlock sequence
  * fires once the console opens the report stream.
  */
@@ -198,6 +209,12 @@ void switch2_request_wake(int slot);
  * mode, so registration can happen at the console rather than at a PC.
  */
 void switch2_request_register(void);
+
+/*
+ * The dual test: a button on the left Joy-Con's half was pressed. Brings
+ * its BLE side back on air if it is not connected. From the RF thread.
+ */
+void switch2_dual_left_pressed(void);
 
 /*
  * Fill one 63-byte input report, the same bytes the BLE stream notifies.

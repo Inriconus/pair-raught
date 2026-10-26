@@ -91,6 +91,7 @@ static bool g_is_pro;
 static bool g_has_dongle;
 static bool g_has_mouse;
 static uint8_t g_mode_now;
+static bool g_dual;	/* the dual test, PUCK_USB_MODE_DUAL */
 static uint8_t g_prev_mode = 0xFF;
 
 /*
@@ -198,7 +199,10 @@ int puck_usb_init(void)
 	 * mice but not ones bundled with a pad.
 	 */
 	bool mouse_only = (mode == PUCK_USB_MODE_MOUSE);
-	bool pro = (mode == PUCK_USB_MODE_PRO || mode == PUCK_USB_MODE_PRO1);
+	bool dual_pc = (mode == PUCK_USB_MODE_DUAL_PC);
+	bool dual = (mode == PUCK_USB_MODE_DUAL) || dual_pc;
+	bool pro = (mode == PUCK_USB_MODE_PRO || mode == PUCK_USB_MODE_PRO1 ||
+		    dual);
 	bool want_pro = pro;
 	bool want_dongle = (mode == PUCK_USB_MODE_DONGLE);
 	/* Claiming to be a Pro Controller 2 changes the whole device, not one
@@ -208,12 +212,13 @@ int puck_usb_init(void)
 	 * interface comes last and the console still finds the controller's
 	 * pipe first, which is the one it runs its whole startup on.
 	 */
-	bool pro2 = (mode == PUCK_USB_MODE_PRO) && g_cfg.usb_pro2;
+	bool pro2 = ((mode == PUCK_USB_MODE_PRO) && g_cfg.usb_pro2) || dual;
 
 	bool want_mouse = (pro && !pro2) || mouse_only ||
-			  (pro2 && g_cfg.usb_pro2_mouse);
+			  (pro2 && !dual && g_cfg.usb_pro2_mouse);
 	int err;
 
+	g_dual = dual;
 	g_is_pro = want_pro;
 	g_has_dongle = want_dongle;
 	g_has_mouse = want_mouse;
@@ -379,7 +384,7 @@ int puck_usb_init(void)
 	 * numbering, and registered at all only because the auto-init helper is
 	 * disabled. Without this there is no serial console.
 	 */
-	if (!pro2) {
+	if (!pro2 || dual_pc) {
 		err = usbd_register_class(&puck_usbd, "cdc_acm_0", USBD_SPEED_FS, 1);
 		if (err) {
 			printk("usb: registering the CDC console FAILED (%d)\n", err);
@@ -388,6 +393,8 @@ int puck_usb_init(void)
 
 	g_is_pro2 = pro2;
 	if (pro2) {
+		/* the dual test is a right Joy-Con from the first question on */
+		switch2_usb_set_jc(dual);
 		err = switch2_usb_register_vreqs(&puck_usbd);
 		if (err) {
 			printk("usb: vendor requests failed (%d)\n", err);
@@ -456,6 +463,53 @@ bool puck_usb_is_pro2(void)
 	return g_is_pro2;
 }
 
+/*
+ * LEAVE THE BUS AND COME BACK AS THE OTHER MODEL, a test. The console asks
+ * which model a controller is once per connection, so being the other one
+ * means a new connection: detach, change the answers, attach. To the
+ * console that is an unplug and a plug, and it runs its startup again. The
+ * radio is not touched, so the Steam Controller stays connected.
+ *
+ * The boot record has the detach and the attach, and the console's bus
+ * reset and configuration after them, which is how long a switch takes.
+ */
+#define REATTACH_GAP_MS 100
+
+static bool g_reattach_jc;
+
+static void reattach_fn(struct k_work *work)
+{
+	int err;
+
+	ARG_UNUSED(work);
+
+	boot_record_event(g_reattach_jc ? BOOT_EV_DETACH_JC : BOOT_EV_DETACH_PRO);
+	err = usbd_disable(&puck_usbd);
+	if (err) {
+		printk("usb: detach failed (%d), staying as we are\n", err);
+		return;
+	}
+	switch2_usb_set_jc(g_reattach_jc);
+	k_msleep(REATTACH_GAP_MS);
+
+	err = usbd_enable(&puck_usbd);
+	boot_record_event(BOOT_EV_ATTACH);
+	if (err) {
+		printk("usb: attach failed (%d)\n", err);
+	}
+}
+
+static K_WORK_DEFINE(reattach_work, reattach_fn);
+
+void puck_usb_reattach(bool jc)
+{
+	if (!g_is_pro2) {
+		return;
+	}
+	g_reattach_jc = jc;
+	k_work_submit(&reattach_work);
+}
+
 bool puck_usb_has_dongle(void)
 {
 	return g_has_dongle;
@@ -470,7 +524,13 @@ bool puck_usb_has_dongle(void)
  */
 bool puck_usb_needs_rf(void)
 {
-	return g_is_pro || g_has_mouse;
+	/* The dual test keeps the radio on BLE: no Steam Controller in it. */
+	return !g_dual && (g_is_pro || g_has_mouse);
+}
+
+bool puck_usb_is_dual(void)
+{
+	return g_dual;
 }
 
 static const char *mode_name(uint8_t m)
@@ -480,6 +540,8 @@ static const char *mode_name(uint8_t m)
 	case PUCK_USB_MODE_PRO:    return "PRO CONTROLLER + mouse";
 	case PUCK_USB_MODE_MOUSE:  return "MOUSE ONLY";
 	case PUCK_USB_MODE_PRO1:   return "PRO CONTROLLER, one boot";
+	case PUCK_USB_MODE_DUAL:   return "TEST: USB RIGHT JOY-CON + BLE LEFT";
+	case PUCK_USB_MODE_DUAL_PC: return "TEST: BLE LEFT JOY-CON, ON A PC";
 	default:                   return "(no record)";
 	}
 }

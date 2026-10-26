@@ -8,6 +8,7 @@
 #include <string.h>
 
 #include "puck_trace.h"
+#include "puck_wake_timing.h"
 #include "switch2_store.h"
 
 #define TRACE_MAGIC 0x50554331u	/* "PUC1" */
@@ -173,6 +174,8 @@ void puck_trace_boot_report(void)
 		g_prev_fault = g_ram.fault;
 		g_prev_rf_up = g_ram.rf_up;
 		g_prev_valid = true;
+		/* and in the boot record, which keeps it two boots longer */
+		boot_record_prev_fault(g_ram.fault - 1, g_ram.stage);
 		switch2_store_save_trace(g_ram.stage | TRACE_FORMAT_BIT |
 					 (g_ram.rf_up ? TRACE_RF_UP_BIT : 0),
 					 g_ram.fault);

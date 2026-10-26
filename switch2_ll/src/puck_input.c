@@ -10,6 +10,7 @@
  *   +6   right trigger u16
  *   +8   left stick  X s16   +10  left stick  Y s16
  *   +12  right stick X s16   +14  right stick Y s16
+ *   +16  left pad X s16      +18  left pad Y s16
  *   +22  right pad X s16     +24  right pad Y s16
  *   (IMU: accel @0x22, gyro @0x28 from the report start)
  *
@@ -49,12 +50,39 @@ static uint8_t trig_u8(int v16)
 	return (uint8_t)(v > 255 ? 255 : v);
 }
 
-void puck_input_update(int slot, const uint8_t *rep)
+/* The motion ends at rep[45], gyro Z. */
+#define REP_MOTION_END 46
+
+/* For the dump: the last report's id and length, and its motion timestamp. */
+static uint8_t g_last_id[PUCK_HID_SLOTS], g_last_len[PUCK_HID_SLOTS];
+static uint32_t g_imu_ts[PUCK_HID_SLOTS];
+
+/* The last few distinct motion samples, newest at g_hist_n - 1. */
+static struct puck_imu g_hist[PUCK_HID_SLOTS][PUCK_IMU_HIST];
+static uint32_t g_hist_n[PUCK_HID_SLOTS];
+
+int puck_input_imu_recent(int slot, struct puck_imu *out, int n)
+{
+	uint32_t have;
+	int got = 0;
+
+	if (slot < 0 || slot >= PUCK_HID_SLOTS) {
+		return 0;
+	}
+	have = g_hist_n[slot];
+	while (got < n && (uint32_t)got < have && got < PUCK_IMU_HIST) {
+		out[got] = g_hist[slot][(have - 1 - got) % PUCK_IMU_HIST];
+		got++;
+	}
+	return got;
+}
+
+bool puck_input_update(int slot, const uint8_t *rep, int len)
 {
 	struct puck_input *in;
 
 	if (slot < 0 || slot >= PUCK_HID_SLOTS) {
-		return;
+		return false;
 	}
 	in = &g_in[slot];
 
@@ -69,11 +97,14 @@ void puck_input_update(int slot, const uint8_t *rep)
 	in->rx = (int16_t)s16off(rep, 12);
 	in->ry = (int16_t)s16off(rep, 14);
 
-	/* Right trackpad, absolute. Only meaningful while TB_RPADT says a
-	 * finger is down. The coordinates hold their last value on release,
+	/* Both trackpads, absolute, where SDL's Triton structs put them. Only
+	 * meaningful while TB_LPADT or TB_RPADT says a finger is down. The
+	 * coordinates hold their last value on release,
 	 * so anything reading them must gate on the touch bit or it will see a
 	 * jump the next time a finger lands somewhere else.
 	 */
+	in->lpx = (int16_t)s16off(rep, 16);
+	in->lpy = (int16_t)s16off(rep, 18);
 	in->rpx = (int16_t)s16off(rep, 22);
 	in->rpy = (int16_t)s16off(rep, 24);
 
@@ -81,15 +112,43 @@ void puck_input_update(int slot, const uint8_t *rep)
 	 * the Arduino build imuFrom45). Raw sensor frame, whoever consumes it
 	 * does the axis permutation, because each output mode wants a different
 	 * one.
+	 *
+	 * Only from a report that carries it. A short one, or one whose tail
+	 * was lost, leaves whatever an earlier reply put in the buffer there,
+	 * and that read as motion frozen at one reading.
 	 */
+	in->valid = true;
+	g_last_id[slot] = rep[0];
+	g_last_len[slot] = (uint8_t)len;
+	if (len < REP_MOTION_END) {
+		return false;
+	}
+	{
+		uint32_t ts = (uint32_t)u16off(rep, 28) |
+			      ((uint32_t)u16off(rep, 30) << 16);
+
+		/* A new sample, not the same one polled twice: keep it. */
+		if (ts != g_imu_ts[slot]) {
+			struct puck_imu *h =
+				&g_hist[slot][g_hist_n[slot] % PUCK_IMU_HIST];
+
+			h->ax = (int16_t)s16off(rep, 32);
+			h->ay = (int16_t)s16off(rep, 34);
+			h->az = (int16_t)s16off(rep, 36);
+			h->gx = (int16_t)s16off(rep, 38);
+			h->gy = (int16_t)s16off(rep, 40);
+			h->gz = (int16_t)s16off(rep, 42);
+			g_hist_n[slot]++;
+		}
+		g_imu_ts[slot] = ts;
+	}
 	in->ax = (int16_t)s16off(rep, 32);
 	in->ay = (int16_t)s16off(rep, 34);
 	in->az = (int16_t)s16off(rep, 36);
 	in->gx = (int16_t)s16off(rep, 38);
 	in->gy = (int16_t)s16off(rep, 40);
 	in->gz = (int16_t)s16off(rep, 42);
-
-	in->valid = true;
+	return true;
 }
 
 bool puck_input_get(int slot, struct puck_input *out)
@@ -113,4 +172,8 @@ void puck_input_dump(int slot)
 	printk("input slot%d: btn=%08x L(%6d,%6d) R(%6d,%6d) LT=%3u RT=%3u\n",
 	       slot, (unsigned)in.buttons, in.lx, in.ly, in.rx, in.ry, in.lt,
 	       in.rt);
+	printk("  accel(%6d,%6d,%6d) gyro(%6d,%6d,%6d) imu_ts=%u "
+	       "report 0x%02X, %u bytes\n",
+	       in.ax, in.ay, in.az, in.gx, in.gy, in.gz,
+	       (unsigned)g_imu_ts[slot], g_last_id[slot], g_last_len[slot]);
 }
