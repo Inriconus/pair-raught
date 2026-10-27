@@ -484,7 +484,6 @@ static uint8_t build_poll(int slot, uint8_t *p)
  *   back-4 + L3 + R3     register with a console
  *   back-4 + L1 + R1     swap the USB identity and reboot
  *   back-4 + L2 + R2     Pro Controller 2 <-> Pro Controller + mouse, reboot
- *   TEST, both sticks or right pad touched: Pro Controller 2 or right Joy-Con
  *
  * Read off the raw Steam Controller button word before anything masks it, and
  * timed rather than counted, since the poll rate varies. Each fires once per
@@ -660,16 +659,6 @@ static void chord_check(int slot, const uint8_t *rep)
 		} else {
 			mode_reboot();
 		}
-	}
-
-	/*
-	 * TEST, not a chord: as a Pro Controller 2 the thumbs choose the
-	 * model, both on the sticks a Pro Controller 2 and the right one on
-	 * the trackpad a right Joy-Con with its mouse. See switch2_usb_touch().
-	 * Slot 0 only, the one the identity reads.
-	 */
-	if (slot == 0 && puck_usb_is_pro2() && !puck_usb_is_dual()) {
-		switch2_usb_touch(b);
 	}
 
 	/*

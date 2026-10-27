@@ -158,8 +158,7 @@ static struct ns2_seen g_now = { .version = NS2_SEEN_VERSION };
  * What the tests so far settled: changing the model mid-connection changes
  * how the console decodes buttons but never the model it registered, and
  * games go by the model, a lone right Joy-Con being half a pair to them.
- * So the switch is a new connection: see puck_usb_reattach(), and
- * switch2_usb_touch() for what asks for one.
+ * So the switch is a new connection: see puck_usb_reattach().
  */
 static bool g_jc;
 
@@ -171,46 +170,6 @@ void switch2_usb_set_jc(bool jc)
 		ns2_mark_switch(jc ? 0x08 : 0x09);
 	}
 	g_jc = jc;
-}
-
-/*
- * WHICH MODEL THE THUMBS ASK FOR, from the RF thread. Both thumbs on the
- * sticks is the Pro Controller 2; the right thumb on the trackpad is the
- * Joy-Con and its mouse. Each must hold NS2_TOUCH_MS, and anything else,
- * a thumb on the face buttons included, leaves the model as it is. After a
- * switch the next waits NS2_SWITCH_GAP_MS, so a thumb sliding from the pad
- * to the stick cannot flap the connection.
- */
-#define NS2_TOUCH_MS		150u
-#define NS2_SWITCH_GAP_MS	500u
-
-void switch2_usb_touch(uint32_t b)
-{
-	static uint32_t since, last_switch;
-	uint32_t now = k_uptime_get_32();
-	bool pro = (b & (TB_LSTICKT | TB_RSTICKT)) == (TB_LSTICKT | TB_RSTICKT);
-	bool jc = (b & TB_RPADT) != 0;
-
-	if (pro == jc || jc == g_jc) {
-		since = 0;
-		return;
-	}
-	if (last_switch && now - last_switch < NS2_SWITCH_GAP_MS) {
-		return;
-	}
-	if (!since) {
-		since = now ? now : 1;
-		return;
-	}
-	if (now - since < NS2_TOUCH_MS) {
-		return;
-	}
-
-	since = 0;
-	last_switch = now;
-	printk("usb: thumbs ask for %s\n",
-	       jc ? "the right Joy-Con" : "the Pro Controller 2");
-	puck_usb_reattach(jc);
 }
 
 bool switch2_usb_jc(void)

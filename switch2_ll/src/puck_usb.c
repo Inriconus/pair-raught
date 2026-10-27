@@ -161,9 +161,17 @@ static void usb_msg_cb(struct usbd_context *const ctx,
 
 static void pro2_probation_fn(struct k_work *work)
 {
-	ARG_UNUSED(work);
-
 	if (switch2_usb_configured()) {
+		return;
+	}
+
+	/* A suspended bus is a console asleep, not a refusal: it configures
+	 * the pad when it wakes. Rebooting would hand it a Switch 1 Pro
+	 * Controller instead.
+	 */
+	if (usbd_is_suspended(&puck_usbd)) {
+		k_work_schedule(k_work_delayable_from_work(work),
+				K_SECONDS(PRO2_PROBATION_S));
 		return;
 	}
 
