@@ -76,6 +76,8 @@ void wake_timing_dump(void);
 #define BOOT_EV_BLE_REASON 0xEF	/* a value: why the BLE link went down */
 #define BOOT_EV_COMMAND    0xEE	/* a value: see boot_record_command() */
 #define BOOT_EV_MEMREAD    0xED	/* a value: see boot_record_memory_read() */
+#define BOOT_EV_FAULT_PC   0xEC	/* a value: see boot_record_fault_addr() */
+#define BOOT_EV_FAULT_LR   0xEB	/* a value: see boot_record_fault_addr() */
 
 /* Once per boot, after storage is mounted. */
 void boot_record_init(void);
@@ -97,6 +99,11 @@ void boot_record_params(uint16_t interval, uint16_t latency, uint16_t timeout);
  * outlives the next two boots, where the trace keeps it for one.
  */
 void boot_record_prev_fault(uint8_t reason, uint8_t stage);
+
+/* Where that fault was raised, and the caller: map them with the build's
+ * zephyr.elf.
+ */
+void boot_record_fault_addr(uint32_t pc, uint32_t lr);
 
 /* The RF link's poll and reply counts while sharing the radio, 16 bits each. */
 void boot_record_rf_counts(uint32_t polls, uint32_t replies);

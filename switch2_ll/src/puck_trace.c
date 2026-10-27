@@ -54,6 +54,8 @@ struct trace_ram {
 	uint8_t fault;		/* fatal reason + 1, 0 = none */
 	uint8_t rf_up;		/* the radio reached RF at some point */
 	uint8_t pad;
+	uint32_t pc;		/* where the fault was raised, and its caller */
+	uint32_t lr;
 };
 
 static __noinit struct trace_ram g_ram;
@@ -140,6 +142,7 @@ void puck_trace_stage(uint8_t stage)
  */
 static uint8_t g_prev_stage;
 static uint8_t g_prev_fault;
+static uint32_t g_prev_pc, g_prev_lr;
 static bool g_prev_valid;
 static bool g_prev_rf_up;
 static bool g_prev_printed;
@@ -173,9 +176,12 @@ void puck_trace_boot_report(void)
 		g_prev_stage = g_ram.stage;
 		g_prev_fault = g_ram.fault;
 		g_prev_rf_up = g_ram.rf_up;
+		g_prev_pc = g_ram.pc;
+		g_prev_lr = g_ram.lr;
 		g_prev_valid = true;
 		/* and in the boot record, which keeps it two boots longer */
 		boot_record_prev_fault(g_ram.fault - 1, g_ram.stage);
+		boot_record_fault_addr(g_ram.pc, g_ram.lr);
 		switch2_store_save_trace(g_ram.stage | TRACE_FORMAT_BIT |
 					 (g_ram.rf_up ? TRACE_RF_UP_BIT : 0),
 					 g_ram.fault);
@@ -194,6 +200,8 @@ void puck_trace_boot_report(void)
 	g_ram.fault = 0;
 	g_ram.rf_up = 0;
 	g_ram.stage = 0;
+	g_ram.pc = 0;
+	g_ram.lr = 0;
 	g_persisted = 0;
 	puck_trace_stage(TR_START);
 }
@@ -214,8 +222,10 @@ void puck_trace_report(void)
 		return;
 	}
 	if (g_prev_fault) {
-		printk("\n*** THE PREVIOUS BOOT FAULTED: reason=%u, reached %s ***\n",
-		       (unsigned)(g_prev_fault - 1), stage_name(g_prev_stage));
+		printk("\n*** THE PREVIOUS BOOT FAULTED: reason=%u, reached %s, "
+		       "pc 0x%08x lr 0x%08x ***\n",
+		       (unsigned)(g_prev_fault - 1), stage_name(g_prev_stage),
+		       g_prev_pc, g_prev_lr);
 		return;
 	}
 	printk("trace: previous boot reached %s\n", stage_name(g_prev_stage));
@@ -231,6 +241,9 @@ void puck_trace_dump(void)
 	       stage_name(g_ram.stage),
 	       g_prev_valid ? stage_name(g_prev_stage) : "(no record)",
 	       g_prev_fault ? " after a FAULT" : "");
+	if (g_prev_fault) {
+		printk("       fault pc 0x%08x lr 0x%08x\n", g_prev_pc, g_prev_lr);
+	}
 }
 /*
  * Fatal errors: leave a note in retained RAM and reboot.
@@ -242,16 +255,17 @@ void puck_trace_dump(void)
  */
 void k_sys_fatal_error_handler(unsigned int reason, const struct arch_esf *esf)
 {
-	ARG_UNUSED(esf);
-
 	if (g_ram.magic != TRACE_MAGIC) {
 		g_ram.magic = TRACE_MAGIC;
 		g_ram.stage = 0;
 	}
 	g_ram.fault = (uint8_t)(reason + 1);
+	/* For an oops, pc is just past the k_oops() that raised it. */
+	g_ram.pc = esf ? esf->basic.pc : 0;
+	g_ram.lr = esf ? esf->basic.lr : 0;
 
-	printk("\n*** FATAL %u at stage %u: rebooting to leave a trace ***\n",
-	       reason, g_ram.stage);
+	printk("\n*** FATAL %u at stage %u, pc 0x%08x lr 0x%08x: rebooting to "
+	       "leave a trace ***\n", reason, g_ram.stage, g_ram.pc, g_ram.lr);
 
 	sys_reboot(SYS_REBOOT_COLD);
 	CODE_UNREACHABLE;

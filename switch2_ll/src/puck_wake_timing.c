@@ -224,6 +224,12 @@ void boot_record_prev_fault(uint8_t reason, uint8_t stage)
 			  (uint32_t)reason | ((uint32_t)stage << 8));
 }
 
+void boot_record_fault_addr(uint32_t pc, uint32_t lr)
+{
+	boot_record_value(BOOT_EV_FAULT_PC, pc);
+	boot_record_value(BOOT_EV_FAULT_LR, lr);
+}
+
 void boot_record_rf_counts(uint32_t polls, uint32_t replies)
 {
 	boot_record_value(BOOT_EV_RF_COUNTS,
@@ -362,6 +368,13 @@ static void boot_records_dump(void)
 				       "reason %u, at stage %u\n",
 				       (unsigned)(v & 0xFF),
 				       (unsigned)((v >> 8) & 0xFF));
+				continue;
+			}
+			if (b->type[i] == BOOT_EV_FAULT_PC ||
+			    b->type[i] == BOOT_EV_FAULT_LR) {
+				printk("  (at boot) its fault %s 0x%08x\n",
+				       b->type[i] == BOOT_EV_FAULT_PC ? "pc" : "lr",
+				       v);
 				continue;
 			}
 			printk("  %u ms: %s\n", v, ev_name(b->type[i]));
