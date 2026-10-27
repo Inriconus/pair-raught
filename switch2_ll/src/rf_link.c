@@ -97,12 +97,8 @@ static uint32_t g_chord_ms[PUCK_HID_SLOTS];
 static bool g_chord_fired[PUCK_HID_SLOTS];
 static uint32_t g_wake_chord_ms[PUCK_HID_SLOTS];
 static bool g_wake_chord_fired[PUCK_HID_SLOTS];
-static uint32_t g_mode_chord_ms[PUCK_HID_SLOTS];
 static uint32_t g_reg_chord_ms[PUCK_HID_SLOTS];
-static bool g_mode_chord_fired[PUCK_HID_SLOTS];
 static bool g_reg_chord_fired[PUCK_HID_SLOTS];
-static uint32_t g_mouse_chord_ms[PUCK_HID_SLOTS];
-static bool g_mouse_chord_fired[PUCK_HID_SLOTS];
 static uint32_t g_replies;
 
 /*
@@ -482,8 +478,11 @@ static uint8_t build_poll(int slot, uint8_t *p)
  *   Steam + Y            power the controller off (relayed as a 0x9F "off!")
  *   QAM held             wake a sleeping console (borrow the radio for BLE)
  *   back-4 + L3 + R3     register with a console
- *   back-4 + L1 + R1     swap the USB identity and reboot
- *   back-4 + L2 + R2     Pro Controller 2 <-> Pro Controller + mouse, reboot
+ *   back-4 + B           Pro Controller, kept, reboot
+ *   back-4 + B + R1      Pro Controller + mouse, kept, reboot
+ *   back-4 + A           Pro Controller 2, kept, reboot
+ *   back-4 + X           Joy-Con pair, kept, reboot
+ *   back-4 + Y           the dongle for one boot, reboot
  *
  * Read off the raw Steam Controller button word before anything masks it, and
  * timed rather than counted, since the poll rate varies. Each fires once per
@@ -552,6 +551,106 @@ static void mode_reboot(void)
 	sys_reboot(SYS_REBOOT_COLD);
 }
 
+/*
+ * The type chords, matched EXACTLY: of the buttons, these and only these
+ * are down. So back-4 + B and back-4 + B + R1 are two chords, and holding
+ * more than either is neither. Buttons only: the word also carries touch
+ * sensors a resting thumb sets, and grip sensors set whenever the
+ * controller is held (puck_input.h).
+ */
+#define TB_KEYS	(TB_A | TB_B | TB_X | TB_Y | TB_QAM | TB_R3 | TB_VIEW |	\
+		 TB_R4 | TB_R5 | TB_RB | TB_DDN | TB_DRT | TB_DLF | TB_DUP |	\
+		 TB_MENU | TB_L3 | TB_STEAM | TB_L4 | TB_L5 | TB_LB |	\
+		 TB_RPADC | TB_R2 | TB_LPADC | TB_L2)
+#define TYPE_DONGLE	0xFF	/* not a type: the dongle, one boot */
+
+static const struct {
+	uint32_t keys;
+	uint8_t type;
+} TYPE_CHORDS[] = {
+	{ CHORD_BACK4 | TB_B,         PUCK_TYPE_PRO1 },
+	{ CHORD_BACK4 | TB_B | TB_RB, PUCK_TYPE_PRO1_MOUSE },
+	{ CHORD_BACK4 | TB_A,         PUCK_TYPE_PRO2 },
+	{ CHORD_BACK4 | TB_X,         PUCK_TYPE_PAIR },
+	{ CHORD_BACK4 | TB_Y,         TYPE_DONGLE },
+};
+
+static uint32_t g_type_keys[PUCK_HID_SLOTS];
+static uint32_t g_type_ms[PUCK_HID_SLOTS];
+static bool g_type_fired[PUCK_HID_SLOTS];
+
+/* True once, on the poll a type chord's hold completes, with its type. */
+static bool type_chord_held(int slot, uint32_t b, uint8_t *type)
+{
+	uint32_t keys = b & TB_KEYS;
+	uint32_t now = k_uptime_get_32();
+	int pick = -1;
+
+	for (int i = 0; i < ARRAY_SIZE(TYPE_CHORDS); i++) {
+		if (keys == TYPE_CHORDS[i].keys) {
+			pick = i;
+		}
+	}
+	if (pick < 0 || keys != g_type_keys[slot]) {
+		g_type_keys[slot] = keys;
+		g_type_ms[slot] = now;
+		g_type_fired[slot] = false;
+		return false;
+	}
+	if (g_type_fired[slot] || now - g_type_ms[slot] < g_cfg.chord_hold_ms) {
+		return false;
+	}
+	g_type_fired[slot] = true;
+	*type = TYPE_CHORDS[pick].type;
+	return true;
+}
+
+/* Become `type`, or the dongle: save it, chime, reboot. */
+static void type_chord(int slot, uint8_t type)
+{
+	bool dongle = (type == TYPE_DONGLE);
+	int chime;
+
+	if (dongle ? !puck_usb_is_pro()
+		   : (puck_usb_mode_now() == PUCK_USB_MODE_PRO &&
+		      g_cfg.usb_type == type)) {
+		printk("rf: slot%d type chord: already %s\n", slot,
+		       dongle ? "the dongle" : puck_settings_type_name(type));
+		return;
+	}
+	printk("rf: slot%d type chord: -> %s\n", slot,
+	       dongle ? "VALVE DONGLE (Steam, until next power-up)"
+		      : puck_settings_type_name(type));
+
+	if (!dongle) {
+		g_cfg.usb_type = type;
+		if (puck_settings_save()) {
+			printk("rf: type save FAILED: staying as we are\n");
+			return;
+		}
+	}
+	if (switch2_store_save_usb_mode(dongle ? PUCK_USB_MODE_DONGLE
+					       : PUCK_USB_MODE_PRO)) {
+		printk("rf: mode save FAILED: staying as we are\n");
+		return;
+	}
+
+	chime = dongle ? PUCK_CHIME_DONGLE :
+		type == PUCK_TYPE_PRO1_MOUSE ? PUCK_CHIME_MOUSE : PUCK_CHIME_PRO;
+	if (g_cfg.mode_sound &&
+	    puck_melody_play_chime(chime, slot, mode_reboot) == 0) {
+		/*
+		 * The chime reaches the controller through this thread's polls,
+		 * so the reboot cannot happen here: the chime calls
+		 * mode_reboot() once its last stop has left.
+		 */
+		printk("rf: mode chime, then rebooting\n");
+	} else {
+		mode_reboot();
+	}
+}
+
+
 static void chord_check(int slot, const uint8_t *rep)
 {
 	uint32_t b = buttons_of(rep);
@@ -613,52 +712,24 @@ static void chord_check(int slot, const uint8_t *rep)
 	}
 
 	/*
-	 * All four back paddles + both bumpers: swap the USB identity.
+	 * THE TYPE CHORDS: all four back paddles plus buttons by their printed
+	 * label, held chord.hold_ms, with nothing else pressed. Each picks a
+	 * controller type and keeps it for every power-up after, or the dongle
+	 * for one; see TYPE_CHORDS.
 	 *
-	 * NO FACE BUTTON. Steam owns the controller in dongle mode and binds
-	 * all four: A and B are click, Y is middle click, X opens the on-screen
-	 * keyboard. The puck reads the raw report regardless, so the chord
-	 * fires either way, but Steam acts on the same press. Bumpers scroll at
-	 * worst. (Steam calls them L1 and R1. The masks here keep the LB/RB
-	 * names ported from the Arduino build.)
-	 *
-	 * NOT Steam either. That button is the controller's own power switch,
-	 * and holding it through a chord and a reboot turns the controller off.
+	 * Face buttons, which Steam binds in dongle mode, so there the hold
+	 * also clicks in Steam. As a controller the four paddles hide them from
+	 * the console while held (switch_pro_buttons()).
 	 *
 	 * The reboot is the point. USB identity is declared before any host
 	 * software exists, so becoming something else means going away and
 	 * coming back, and the puck is usually in a dock where nobody can
 	 * replug it.
 	 */
-	if (chord_held(b, CHORD_BACK4 | TB_RB | TB_LB, &g_mode_chord_ms[slot],
-		       &g_mode_chord_fired[slot])) {
-		/* Ask what this boot IS, not what is stored. A dongle request
-		 * is consumed at boot, so the stored value already reads "Pro"
-		 * while this boot is running as the dongle.
-		 */
-		bool to_dongle = puck_usb_is_pro();
+	uint8_t pick;
 
-		printk("rf: slot%d back-4 + L1 + R1: USB identity -> %s\n", slot,
-		       to_dongle ? "VALVE DONGLE (Steam, until next power-up)"
-				 : "PRO CONTROLLER");
-
-		if (switch2_store_save_usb_mode(to_dongle
-							? PUCK_USB_MODE_DONGLE
-							: PUCK_USB_MODE_PRO)) {
-			printk("rf: mode save FAILED: staying as we are\n");
-		} else if (g_cfg.mode_sound &&
-			   puck_melody_play_chime(to_dongle ? PUCK_CHIME_DONGLE
-							    : PUCK_CHIME_PRO,
-						  slot, mode_reboot) == 0) {
-			/*
-			 * The chime reaches the controller through this thread's
-			 * polls, so the reboot cannot happen here: the chime calls
-			 * mode_reboot() once its last stop has left.
-			 */
-			printk("rf: mode chime, then rebooting\n");
-		} else {
-			mode_reboot();
-		}
+	if (type_chord_held(slot, b, &pick)) {
+		type_chord(slot, pick);
 	}
 
 	/*
@@ -676,47 +747,6 @@ static void chord_check(int slot, const uint8_t *rep)
 			switch2_dual_left_pressed();
 		}
 		prev = b & left;
-	}
-
-	/*
-	 * All four back paddles + both triggers, pulled all the way: the USB
-	 * mouse.
-	 *
-	 * The Switch 2 refuses the Pro Controller 2 with a mouse beside it, but
-	 * takes the Switch 1 Pro Controller with one, so a game that wants a
-	 * mouse gets that identity. From a Pro Controller 2 this asks for the
-	 * Switch 1 one, mouse and all, until the next power-up; from that, it
-	 * goes back. A Switch 2 does not cut dock power when it sleeps, so the
-	 * mouse outlives a sleep and ends with a replug.
-	 *
-	 * Only between the two Pro Controllers. A puck set to the Switch 1 one
-	 * for good already has the mouse, and the dongle has neither.
-	 */
-	if (chord_held(b, CHORD_BACK4 | TB_L2 | TB_R2, &g_mouse_chord_ms[slot],
-		       &g_mouse_chord_fired[slot])) {
-		bool pro2_now = puck_usb_is_pro2();
-
-		if (!puck_usb_is_pro() || (!pro2_now && !g_cfg.usb_pro2)) {
-			printk("rf: slot%d back-4 + L2 + R2: no Pro Controller 2 "
-			       "to swap with, ignoring\n", slot);
-			return;
-		}
-
-		printk("rf: slot%d back-4 + L2 + R2: USB identity -> %s\n", slot,
-		       pro2_now ? "PRO CONTROLLER + mouse (until next power-up)"
-				: "PRO CONTROLLER 2");
-
-		if (switch2_store_save_usb_mode(pro2_now ? PUCK_USB_MODE_PRO1
-							 : PUCK_USB_MODE_PRO)) {
-			printk("rf: mode save FAILED: staying as we are\n");
-		} else if (g_cfg.mode_sound &&
-			   puck_melody_play_chime(pro2_now ? PUCK_CHIME_MOUSE
-							   : PUCK_CHIME_PRO,
-						  slot, mode_reboot) == 0) {
-			printk("rf: mode chime, then rebooting\n");
-		} else {
-			mode_reboot();
-		}
 	}
 }
 

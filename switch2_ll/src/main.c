@@ -227,6 +227,7 @@ void switch2_reboot_to_bootloader(void)
  */
 static void set_adv_mode(bool pairing);
 static void enter_rf_mode(void);
+static void wake_boot_start(void);
 static void request_rf_mode(void);
 static void enter_ble_mode(void);
 static bool ble_is_up(void);
@@ -813,6 +814,16 @@ static void enter_rf_mode(void)
 	wake_timing_mark(WT_RF_UP);
 	boot_record_event(BOOT_EV_RF_UP);
 	printk("  RF mode: NRF_RADIO is now ours. Press 'e' to take it back for BLE.\n");
+
+	/* A boot only to wake: the first time RF is up, the wake the QAM hold
+	 * asked for in the type before it. The chime played there.
+	 */
+	static bool woke;
+
+	if (puck_usb_mode_now() == PUCK_USB_MODE_WAKE && !woke) {
+		woke = true;
+		wake_boot_start();
+	}
 }
 
 static void enter_ble_mode(void)
@@ -1042,6 +1053,12 @@ static void wake_timeout_fn(struct k_work *work)
 	g_silent = true;
 	build_adv_data();
 
+	/* A boot only to wake has nothing else to do: back to the saved type. */
+	if (puck_usb_mode_now() == PUCK_USB_MODE_WAKE) {
+		k_msleep(1000);
+		sys_reboot(SYS_REBOOT_COLD);
+	}
+
 	request_rf_mode();
 }
 
@@ -1181,13 +1198,58 @@ static void wake_chime_done(void)
 	k_work_schedule(&g_wake_work, K_NO_WAIT);
 }
 
+/*
+ * WAKING FROM ANOTHER TYPE. The console knows the puck over BLE as the Pro
+ * Controller 2 it paired over USB; as the Switch 1 Pro Controller or the
+ * Joy-Con pair, a wake went unanswered. So those reboot for one boot as the
+ * Pro Controller 2 (PUCK_USB_MODE_WAKE), wake from there, and reboot into
+ * their type again.
+ */
+static bool wake_boot(void)
+{
+	return puck_usb_mode_now() == PUCK_USB_MODE_WAKE;
+}
+
+static void wake_reboot_fn(struct k_work *work)
+{
+	ARG_UNUSED(work);
+	printk("wake: rebooting into the saved type\n");
+	sys_reboot(SYS_REBOOT_COLD);
+}
+
+static K_WORK_DELAYABLE_DEFINE(g_wake_reboot_work, wake_reboot_fn);
+
+/* After the chime, in the other type: become the Pro Controller 2 to wake. */
+static void wake_elsewhere(void)
+{
+	printk("wake: rebooting as the Pro Controller 2 to wake the console\n");
+	if (switch2_store_save_usb_mode(PUCK_USB_MODE_WAKE)) {
+		printk("wake: the one-boot mode did not save, not waking\n");
+		return;
+	}
+	k_work_schedule(&g_wake_reboot_work, K_MSEC(150));
+}
+
+static void wake_boot_start(void)
+{
+	printk("wake: the boot to wake, as a Pro Controller 2\n");
+	wake_timing_start();
+	k_work_schedule(&g_wake_work, K_MSEC(300));
+}
+
 void switch2_request_wake(int slot)
 {
+	/* Every type but the Pro Controller 2 wakes from a boot as one. The
+	 * Joy-Con pair is on BLE already, as its left Joy-Con, so the check
+	 * below would refuse it.
+	 */
+	bool elsewhere = puck_usb_is_dual() || !puck_usb_is_pro2();
+
 	if (!g_cfg.wake_enabled) {
 		printk("wake: disabled in settings, ignoring\n");
 		return;
 	}
-	if (g_mode != MODE_RF) {
+	if (g_mode != MODE_RF && !elsewhere) {
 		printk("wake: already on BLE, ignoring the macro\n");
 		return;
 	}
@@ -1221,11 +1283,17 @@ void switch2_request_wake(int slot)
 	 * The fork split this into a short tick here and the chime after the
 	 * wake. It is one chime, up front, again: the one this has always had.
 	 */
-	if (g_cfg.wake_sound && puck_melody_play_wake(slot, wake_chime_done) == 0) {
+	if (g_cfg.wake_sound &&
+	    puck_melody_play_wake(slot, elsewhere ? wake_elsewhere
+						  : wake_chime_done) == 0) {
 		return;
 	}
 
-	k_work_schedule(&g_wake_work, K_NO_WAIT);
+	if (elsewhere) {
+		wake_elsewhere();
+	} else {
+		k_work_schedule(&g_wake_work, K_NO_WAIT);
+	}
 }
 
 
@@ -1256,6 +1324,11 @@ void switch2_wake_complete(void)
 		g_wake_active = false;
 		k_work_cancel_delayable(&g_wake_timeout_work);
 		wake_timing_mark(WT_RELEASE);
+		if (wake_boot()) {
+			/* time for the wake record to save */
+			k_work_schedule(&g_wake_reboot_work, K_SECONDS(1));
+			return;
+		}
 		printk("  wake done: handing the radio back to RF\n");
 		request_rf_mode();
 		return;

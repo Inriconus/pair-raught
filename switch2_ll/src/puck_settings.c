@@ -19,6 +19,17 @@ struct puck_settings g_cfg;
 
 static uint8_t pad_target_index(const char *name);
 
+const char *puck_settings_type_name(uint8_t type)
+{
+	switch (type) {
+	case PUCK_TYPE_PRO1:		return "Pro Controller";
+	case PUCK_TYPE_PRO1_MOUSE:	return "Pro Controller + mouse";
+	case PUCK_TYPE_PRO2:		return "Pro Controller 2";
+	case PUCK_TYPE_PAIR:		return "Joy-Con pair";
+	default:			return "unknown";
+	}
+}
+
 void puck_settings_defaults(struct puck_settings *s)
 {
 	memset(s, 0, sizeof(*s));
@@ -64,6 +75,9 @@ void puck_settings_defaults(struct puck_settings *s)
 	 * wake's: the reboot itself is silent, and the controller drops out.
 	 */
 	s->mode_sound = 1;
+
+	/* What the puck has presented since the start. */
+	s->usb_type = PUCK_TYPE_PRO1_MOUSE;
 
 	/* Chords. The wake is a single button so it needs less of a hold than
 	 * a two-handed combination, but not none, waking takes the radio off
@@ -194,6 +208,14 @@ void puck_settings_init(void)
 			g_cfg.map_qam = d.map_qam;
 		}
 	}
+	if (stored.version < 11) {
+		/* The byte was usb_pro2: 1 the Pro Controller 2, 0 the Switch
+		 * 1 one, which always came with its mouse.
+		 */
+		g_cfg.usb_type = g_cfg.usb_type ? PUCK_TYPE_PRO2
+						: PUCK_TYPE_PRO1_MOUSE;
+		g_cfg.unused_v10 = 0;
+	}
 	g_cfg.version = PUCK_SETTINGS_VERSION;
 	printk("cfg: settings loaded (version %u)\n", stored.version);
 }
@@ -223,9 +245,7 @@ void puck_settings_dump(void)
 	       g_cfg.unlock_settle, g_cfg.wake_giveup_s);
 	printk("  chords      : hold=%ums  wake hold=%ums\n",
 	       g_cfg.chord_hold_ms, g_cfg.wake_hold_ms);
-	printk("  usb         : Pro Controller%s%s\n",
-	       g_cfg.usb_pro2 ? " 2 (0x2069)" : " (0x2009)",
-	       g_cfg.usb_pro2 && g_cfg.usb_pro2_mouse ? " with a USB mouse" : "");
+	printk("  type        : %s\n", puck_settings_type_name(g_cfg.usb_type));
 	printk("  face buttons: by %s\n",
 	       g_cfg.face_by_position ? "position (Nintendo layout)" :
 					"label");
@@ -324,9 +344,8 @@ static const struct cfg_field CFG_FIELDS[] = {
 	{ "wake.sound",       &g_cfg.wake_sound,       1, 0, 1 },
 	{ "chime.volume",     &g_cfg.chime_volume,     1, 0, 100 },
 	{ "chime.mode",       &g_cfg.mode_sound,       1, 0, 1 },
-	{ "usb.pro2",         &g_cfg.usb_pro2,         1, 0, 1 },
+	{ "usb.type",         &g_cfg.usb_type,         1, 0, PUCK_TYPE_MAX },
 	{ "face.position",    &g_cfg.face_by_position, 1, 0, 1 },
-	{ "usb.pro2_mouse",   &g_cfg.usb_pro2_mouse,   1, 0, 1 },
 	{ "wake.button",      &g_cfg.unlock_mask,      2, 0, 0xFFFF },
 	{ "wake.presses",     &g_cfg.unlock_presses,   1, 1, 20 },
 	{ "wake.delay",       &g_cfg.unlock_delay,     1, 0, 255 },

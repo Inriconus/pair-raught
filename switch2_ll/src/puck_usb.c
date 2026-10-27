@@ -91,6 +91,7 @@ static bool g_is_pro;
 static bool g_has_dongle;
 static bool g_has_mouse;
 static uint8_t g_mode_now;
+static uint8_t g_type;	/* the type this boot took, if PRO */
 static bool g_dual;	/* the dual test, PUCK_USB_MODE_DUAL */
 static uint8_t g_prev_mode = 0xFF;
 
@@ -130,7 +131,7 @@ static void usb_msg_cb(struct usbd_context *const ctx,
  *   PRO     one Nintendo Pro Controller interface. The DEFAULT, and what a
  *           console binds. This is what the puck is for.
  *   DONGLE  four Valve HID interfaces. What Steam pairs a controller through,
- *           setup rather than everyday use, reached with the back-4 + L1 + R1
+ *           setup rather than everyday use, reached with the back-4 + Y
  *           chord on the controller, or the console 'm' key.
  *
  * A COMBINED SHAPE DOES NOT WORK, so there is no mode-free third option. One
@@ -208,22 +209,32 @@ int puck_usb_init(void)
 	 */
 	bool mouse_only = (mode == PUCK_USB_MODE_MOUSE);
 	bool dual_pc = (mode == PUCK_USB_MODE_DUAL_PC);
-	bool dual = (mode == PUCK_USB_MODE_DUAL) || dual_pc;
+	/* As a controller, the saved type decides; the one-boot modes above
+	 * it (the dongle, Pro Controller 1 after a refusal, the tests) win
+	 * for their boot.
+	 */
+	uint8_t type = (mode == PUCK_USB_MODE_PRO) ? g_cfg.usb_type :
+		       (mode == PUCK_USB_MODE_WAKE) ? PUCK_TYPE_PRO2 : 0xFF;
+
+	g_type = type;
+	bool dual = (mode == PUCK_USB_MODE_DUAL) || dual_pc ||
+		    type == PUCK_TYPE_PAIR;
 	bool pro = (mode == PUCK_USB_MODE_PRO || mode == PUCK_USB_MODE_PRO1 ||
-		    dual);
+		    mode == PUCK_USB_MODE_WAKE || dual);
 	bool want_pro = pro;
 	bool want_dongle = (mode == PUCK_USB_MODE_DONGLE);
 	/* Claiming to be a Pro Controller 2 changes the whole device, not one
-	 * interface: see switch2_usb.c. It has no console port, because the
-	 * real one has none, and a mouse only if usb.pro2_mouse asks for one.
-	 * The mouse registers after the Pro Controller 2's class, so its
-	 * interface comes last and the console still finds the controller's
-	 * pipe first, which is the one it runs its whole startup on.
+	 * interface: see switch2_usb.c. It has no console port and no mouse,
+	 * because the real one has neither, and the Switch 2 refused one with
+	 * a mouse.
 	 */
-	bool pro2 = ((mode == PUCK_USB_MODE_PRO) && g_cfg.usb_pro2) || dual;
+	bool pro2 = type == PUCK_TYPE_PRO2 || dual;
 
-	bool want_mouse = (pro && !pro2) || mouse_only ||
-			  (pro2 && !dual && g_cfg.usb_pro2_mouse);
+	/* The Switch 1 Pro Controller has its mouse as that type, and in the
+	 * one-boot Pro Controller 1, which a refused Pro Controller 2 falls
+	 * back to.
+	 */
+	bool want_mouse = (pro && !pro2 && type != PUCK_TYPE_PRO1) || mouse_only;
 	int err;
 
 	g_dual = dual;
@@ -443,7 +454,7 @@ int puck_usb_init(void)
 	} else if (pro) {
 		printk("usb: %04X:%04X up: PRO CONTROLLER + mouse + console\n",
 		       SWPRO_VID, SWPRO_PID);
-		printk("     (back-4 + L1 + R1 switches to Steam/dongle mode)\n");
+		printk("     (back-4 + Y switches to Steam/dongle mode)\n");
 	} else {
 		printk("usb: %04X:%04X up, %d HID interfaces + console\n",
 		       PUCK_VID, PUCK_PID, PUCK_HID_SLOTS);
@@ -541,15 +552,21 @@ bool puck_usb_is_dual(void)
 	return g_dual;
 }
 
+uint8_t puck_usb_mode_now(void)
+{
+	return g_mode_now;
+}
+
 static const char *mode_name(uint8_t m)
 {
 	switch (m) {
 	case PUCK_USB_MODE_DONGLE: return "VALVE DONGLE";
-	case PUCK_USB_MODE_PRO:    return "PRO CONTROLLER + mouse";
+	case PUCK_USB_MODE_PRO:    return "the saved controller type";
 	case PUCK_USB_MODE_MOUSE:  return "MOUSE ONLY";
 	case PUCK_USB_MODE_PRO1:   return "PRO CONTROLLER, one boot";
 	case PUCK_USB_MODE_DUAL:   return "TEST: USB RIGHT JOY-CON + BLE LEFT";
 	case PUCK_USB_MODE_DUAL_PC: return "TEST: BLE LEFT JOY-CON, ON A PC";
+	case PUCK_USB_MODE_WAKE:   return "Pro Controller 2, one boot to wake";
 	default:                   return "(no record)";
 	}
 }
@@ -564,5 +581,7 @@ static const char *mode_name(uint8_t m)
 void puck_usb_dump_mode(void)
 {
 	printk("usb mode: this boot %s  |  previous boot %s\n",
-	       mode_name(g_mode_now), mode_name(g_prev_mode));
+	       g_mode_now == PUCK_USB_MODE_PRO ? puck_settings_type_name(g_type)
+					       : mode_name(g_mode_now),
+	       mode_name(g_prev_mode));
 }

@@ -126,6 +126,13 @@ int switch2_store_clear_bond(int slot);
  */
 #define PUCK_USB_MODE_DUAL_PC 5
 
+/*
+ * One boot as the Pro Controller 2, only to wake the console: the identity
+ * the console knows over BLE. A QAM hold in any other type reboots into it;
+ * it wakes the console and reboots into the saved type.
+ */
+#define PUCK_USB_MODE_WAKE    6
+
 int switch2_store_save_usb_mode(uint8_t mode);
 uint8_t switch2_store_load_usb_mode(void);
 

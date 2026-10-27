@@ -44,7 +44,7 @@
  * default and what an older record reads. The next field grows the record,
  * which needs a load that accepts the shorter one.
  */
-#define PUCK_SETTINGS_VERSION 10
+#define PUCK_SETTINGS_VERSION 11
 
 struct puck_settings {
 	uint8_t version;
@@ -106,14 +106,14 @@ struct puck_settings {
 					 * reboots into another identity */
 
 	/*
-	 * --- version 6 ----------------------------------------------------
+	 * --- version 11 (the byte that was usb_pro2 from version 6) --------
 	 *
-	 * Which Pro Controller the USB side claims to be: 0 is the Switch 1
-	 * Pro Controller this has always presented, 1 is a Pro Controller 2.
-	 * Zero is both the default and what an older record reads, so there is
-	 * no migration for this one.
+	 * The controller type, PUCK_TYPE_*: what the puck is to a console at
+	 * every power-up until a chord or the config page picks another. A
+	 * version 10 record's usb_pro2 = 1 becomes the Pro Controller 2, and 0
+	 * the Switch 1 Pro Controller with its mouse, which it always had.
 	 */
-	uint8_t usb_pro2;
+	uint8_t usb_type;
 
 	/*
 	 * --- version 9 ----------------------------------------------------
@@ -128,17 +128,21 @@ struct puck_settings {
 	uint8_t face_by_position;
 
 	/*
-	 * --- version 10 ---------------------------------------------------
-	 *
-	 * 1 = the Pro Controller 2 identity also carries the trackpad USB
-	 * mouse the Switch 1 one has. Off by default: the identity is a copy
-	 * of a real Pro Controller 2, which has no mouse, and the console was
-	 * particular about it. On, it is the whole controller plus a mouse in
-	 * games that take one, such as Factorio. Not the Joy-Con mouse, which
-	 * no Pro Controller identity can carry.
+	 * Version 10's usb_pro2_mouse, unused since 11: the Switch 2 refused a
+	 * Pro Controller 2 with a mouse. Kept so the record keeps its size.
 	 */
-	uint8_t usb_pro2_mouse;
+	uint8_t unused_v10;
 };
+
+/* The controller types, g_cfg.usb_type. */
+#define PUCK_TYPE_PRO1		0	/* Switch 1 Pro Controller */
+#define PUCK_TYPE_PRO1_MOUSE	1	/* the same, with the trackpad as a USB mouse */
+#define PUCK_TYPE_PRO2		2	/* Switch 2 Pro Controller */
+#define PUCK_TYPE_PAIR		3	/* Joy-Con pair: right on USB, left on BLE */
+#define PUCK_TYPE_MAX		PUCK_TYPE_PAIR
+
+/* A type's name for logs and the console. */
+const char *puck_settings_type_name(uint8_t type);
 
 /* The live settings. Read freely; change through puck_settings_save(). */
 extern struct puck_settings g_cfg;

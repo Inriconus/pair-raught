@@ -345,7 +345,7 @@ uint8_t switch2_store_load_usb_mode(void)
 		 * dongle interfaces, so it comes up ready to pair. Defaulting
 		 * to Pro Controller strands a fresh puck: Steam sees a Pro
 		 * Controller rather than a dongle and cannot pair, and the
-		 * back-4 + L1 + R1 chord is no help since pressing it needs a
+		 * back-4 + Y chord is no help since pressing it needs a
 		 * bonded controller.
 		 *
 		 * Once one is bonded the puck is a Pro Controller.
@@ -355,7 +355,7 @@ uint8_t switch2_store_load_usb_mode(void)
 	}
 	if (v == PUCK_USB_MODE_DONGLE || v == PUCK_USB_MODE_MOUSE ||
 	    v == PUCK_USB_MODE_PRO1 || v == PUCK_USB_MODE_DUAL ||
-	    v == PUCK_USB_MODE_DUAL_PC) {
+	    v == PUCK_USB_MODE_DUAL_PC || v == PUCK_USB_MODE_WAKE) {
 		return v;
 	}
 	return PUCK_USB_MODE_PRO;
@@ -409,7 +409,7 @@ uint8_t switch2_store_take_usb_mode(void)
 	 */
 	if ((v == PUCK_USB_MODE_DONGLE || v == PUCK_USB_MODE_MOUSE ||
 	     v == PUCK_USB_MODE_PRO1 || v == PUCK_USB_MODE_DUAL ||
-	     v == PUCK_USB_MODE_DUAL_PC) &&
+	     v == PUCK_USB_MODE_DUAL_PC || v == PUCK_USB_MODE_WAKE) &&
 	    g_mounted) {
 		nvs_delete(&fs, NVS_ID_USB_MODE);
 	}

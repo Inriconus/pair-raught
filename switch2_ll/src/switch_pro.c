@@ -97,8 +97,8 @@ static uint32_t pro_buttons(const struct puck_input *in, bool *gl, bool *gr)
 	 * being held. EVERY chord in rf_link.c needs an entry here:
 	 *
 	 *   back-4 + L3 + R3   register with a console      guarded below
-	 *   back-4 + L1 + R1   swap the USB identity        guarded below
-	 *   back-4 + L2 + R2   the USB mouse identity       guarded below
+	 *   back-4 + A/B/X/Y   the controller type chords   guarded below
+	 *   (B also + R1)
 	 *   Steam + Y          power the controller off     Y guarded below;
 	 *                                                   HOME waits for the
 	 *                                                   release, see above
@@ -106,7 +106,7 @@ static uint32_t pro_buttons(const struct puck_input *in, bool *gl, bool *gr)
 	 *                                                   see the note at the
 	 *                                                   paddle mappings
 	 *
-	 * The first three share the four-paddle hold, so they also suppress the
+	 * All but the last two share the four-paddle hold, so they suppress the
 	 * face and d-pad buttons: a paddle mapped to A would otherwise put A
 	 * straight back, because holding the paddles IS the chord.
 	 */

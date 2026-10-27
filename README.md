@@ -29,16 +29,21 @@ a different USB identity, so a button held for seconds is not answered with sile
 controller's own haptics: every note's pitch, length and haptic, and the volume of all of them, are set on
 the config page, and each chime can be turned off.
 
-**Two USB identities.** Pro Controller by default, so plugging into a console works with nothing to
-configure. Back 4 + L1 + R1 switches to the Steam dongle identity, which is how a controller gets paired to
-the puck through Steam in the first place.
+**Controller types.** The puck is one of these to a console, kept across power-ups until another is
+picked, on the config page or by holding all four back paddles plus a face button for two seconds:
 
-**Or a Switch 2 Pro Controller.** Chosen on the config page, the puck presents as a Switch 2 Pro Controller
-instead, copied from a real one: the console draws it as one, and the upper back paddles (L4 and R4) become
-its GL and GR buttons. Sticks, motion with calibration, and rumble all work. It has no serial console,
-since the real one has none. The console refuses one with a mouse beside it, so for a game that wants the
-trackpad mouse, hold back 4 + L2 + R2 (both triggers pulled all the way): the puck reboots as the Pro
-Controller with its mouse until it is next unplugged, and the same chord brings the Pro Controller 2 back.
+| Hold back 4 + | Type |
+|---|---|
+| B | Pro Controller |
+| B + R1 | Pro Controller, with the right trackpad as a USB mouse |
+| A | Switch 2 Pro Controller |
+| X | Joy-Con pair |
+| Y | the Steam dongle, for one power-up |
+
+The Switch 2 Pro Controller is copied from a real one: the console draws it as one, and the upper back
+paddles (L4 and R4) become its GL and GR buttons. Sticks, motion with calibration, and rumble all work. It
+has no serial console and no mouse, since the real one has neither. The Steam dongle identity is how a
+controller gets paired to the puck through Steam in the first place.
 
 **Configures itself.** In dongle mode the puck appears as a small read-only USB drive holding a config
 page. Open it in Chrome or Edge and it talks back to the puck over WebSerial. Nothing to install, and no
@@ -209,11 +214,10 @@ puck picks it up before pairing again.
 
 ### 2. Switch to Pro Controller mode
 
-The puck has two USB identities. Dongle mode is for pairing through Steam. A console understands Pro
-Controller mode.
+Dongle mode is for pairing through Steam. A console understands the controller types.
 
-Hold the **four back paddles + L1 + R1** on the Steam Controller. The puck reboots into Pro Controller mode
-and stays there on every power-up from then on.
+Hold the **four back paddles + B** on the Steam Controller (or **+ A** for a Switch 2 Pro Controller). The
+puck reboots as that controller and stays one on every power-up from then on.
 
 ### 3. Connect to the Switch 2
 

@@ -120,24 +120,22 @@
 
 
     <section>
-      <h2>USB identity</h2>
-      <p class="why">What the puck claims to be when it is plugged into a
-        console. Chosen before it enumerates, so it applies at the next
-        reboot.</p>
+      <h2>Controller type</h2>
+      <p class="why">What the puck is to a console, kept until you pick
+        another. Applies at the next reboot. On the controller, hold all four
+        back buttons and B for a Pro Controller, B and R1 for one with a
+        mouse, A for a Pro Controller 2, or X for a Joy-Con pair.</p>
       <div class="row">
-        <label>Present as<div class="hint">Pro Controller 2 adds GL and GR
-          on L4 and R4, but has no serial console</div></label>
+        <label>Type<div class="hint">Pro Controller 2 adds GL and GR on L4
+          and R4, but has no serial console</div></label>
         <div class="ctl">
-          <select data-key="usb.pro2">
+          <select data-key="usb.type">
             <option value="0">Pro Controller</option>
-            <option value="1">Pro Controller 2</option>
+            <option value="1">Pro Controller + mouse</option>
+            <option value="2">Pro Controller 2</option>
+            <option value="3">Joy-Con pair</option>
           </select>
         </div>
-      </div>
-      <div class="row">
-        <label>USB mouse as Pro Controller 2<div class="hint">The right trackpad
-          as a mouse. The Switch 2 has refused this; back 4 + L2 + R2 gives a mouse instead</div></label>
-        <div class="ctl"><input type="checkbox" data-key="usb.pro2_mouse"></div>
       </div>
     </section>
 
@@ -189,7 +187,7 @@
     <section>
       <h2>Chimes</h2>
       <p class="why">What the controller plays before a wake, and before the
-        puck reboots into another USB mode from the back 4 + L1 + R1 chord. Each
+        puck reboots into another controller type or the dongle from a chord. Each
         note plays on the right rumble motor unless you pick another haptic.
         Unlike the other settings, notes only save when
         you press <strong>Save</strong>. <strong>Preview</strong> plays what is
@@ -343,8 +341,8 @@
         <div class="ctl" data-slider="rumble.strength"></div>
       </div>
       <div class="row">
-        <label>Chord hold<div class="hint">ms. Steam+Y powers off, back 4 + L1 + R1 switches mode,
-          back 4 + L2 + R2 swaps the Pro Controller 2 for the Pro Controller with a mouse</div></label>
+        <label>Chord hold<div class="hint">ms. Steam+Y powers off; the four back
+          buttons with A, B, X or Y pick the controller type or the dongle</div></label>
         <div class="ctl" data-slider="chord.hold_ms" data-step="50"></div>
       </div>
     </section>
@@ -519,7 +517,7 @@
         await load();
       } else {
         setStatus('Saved ' + key, 'ok');
-        if (key === 'usb.pro2') { showColors(); }
+        if (key === 'usb.type') { showColors(); }
       }
     } catch (e) {
       setStatus(String(e.message || e), 'bad');
@@ -539,10 +537,10 @@
   let showingStock = false;
 
   function showColors() {
-    const id = document.querySelector('[data-key="usb.pro2"]');
+    const id = document.querySelector('[data-key="usb.type"]');
     const untouched = Object.keys(COLOR_DEFAULTS).every(
       k => (colorStored[k] || '').toLowerCase() === COLOR_DEFAULTS[k]);
-    showingStock = !!id && id.value === '1' && untouched;
+    showingStock = !!id && id.value === '2' && untouched;
     for (const el of document.querySelectorAll('[data-color]')) {
       const k = el.dataset.color;
       const shown = showingStock ? PRO2_STOCK[k] : colorStored[k];
