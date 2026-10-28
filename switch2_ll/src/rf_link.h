@@ -74,6 +74,9 @@ void rf_link_set_active(bool active);
 void rf_link_share_start(void);
 bool rf_link_shared(void);
 
+/* Stop sharing, with BLE disabled; RF polls alone once set active. */
+void rf_link_share_stop(void);
+
 /* While sharing, put the poll and reply counts in the boot record. */
 void rf_link_note_counts(void);
 

@@ -801,6 +801,9 @@ static void enter_rf_mode(void)
 		       rf_micros());
 	}
 
+	/* The Joy-Con pair shared the radio while BLE was up; alone now. */
+	rf_link_share_stop();
+
 	rf_config(RF_PAIR_CH);
 	printk("  radio configured: 2Mbit, ch%u, CRC16/0x11021, addr \"ibex\"+0x%02X\n",
 	       RF_PAIR_CH, RF_PAIR_PREFIX);
@@ -855,6 +858,14 @@ static void enter_ble_mode(void)
 	 */
 	err = switch2_gatt_init();
 	printk("  GATT re-registered -> %d\n", err);
+
+	/* The Joy-Con pair's left Joy-Con, with the controller sharing the
+	 * radio, as at boot.
+	 */
+	if (puck_usb_is_dual()) {
+		bt_set_name("Joy-Con 2 (L)");
+		rf_link_share_start();
+	}
 
 	g_mode = MODE_BLE;
 	g_silent = false;
@@ -1162,11 +1173,80 @@ void switch2_dual_left_pressed(void)
 	static uint32_t last;
 	uint32_t now = k_uptime_get_32();
 
-	if (!puck_usb_is_dual() || g_conn || (last && now - last < 1000)) {
+	if (!puck_usb_is_dual() || g_mode != MODE_BLE || g_conn ||
+	    (last && now - last < 1000)) {
 		return;
 	}
 	last = now;
 	k_work_submit(&g_dual_adv_work);
+}
+
+/*
+ * THE CONTROLLER IS THERE ONLY WHILE THE STEAM CONTROLLER IS. With it off
+ * for GONE_DARK_MS, the pad leaves USB, as a controller turned off leaves
+ * the console: its player slot frees and games see it go. In the Joy-Con
+ * pair the left Joy-Con leaves too and BLE goes off, so the radio is the RF
+ * link's alone, with no shared polls waiting out their window beside a live
+ * link. When the controller answers again, all of it comes back, and the
+ * console reconnects the left Joy-Con on its own.
+ *
+ * Every controller type with a controller bonded. Not the dongle, whose
+ * host is Steam pairing the controller, nor a boot only to wake, nor the
+ * dual test on a PC, which is there for its serial console. Nothing changes
+ * while the left Joy-Con registers, nor during a wake or a handover.
+ */
+#define GONE_DARK_MS  2000
+#define GONE_CHECK_MS 250
+
+static void presence_fn(struct k_work *work);
+static K_WORK_DELAYABLE_DEFINE(g_presence_work, presence_fn);
+
+static bool presence_usb(void)
+{
+	uint8_t m = puck_usb_mode_now();
+
+	return puck_usb_is_pro() && puck_hid_bond(0) &&
+	       m != PUCK_USB_MODE_WAKE && m != PUCK_USB_MODE_DUAL_PC;
+}
+
+static void presence_fn(struct k_work *work)
+{
+	static uint32_t dark_since;
+	static bool gone;
+	uint32_t now = k_uptime_get_32();
+	bool live = rf_link_slot_live(0);
+
+	ARG_UNUSED(work);
+
+	if (g_pairing || g_wake_active || g_handover_waiting) {
+		dark_since = 0;
+	} else if (live) {
+		dark_since = 0;
+		if (gone) {
+			gone = false;
+			printk("the controller is back\n");
+			if (presence_usb()) {
+				puck_usb_present(true);
+			}
+			if (puck_usb_is_dual() && g_mode == MODE_RF) {
+				enter_ble_mode();
+			}
+		}
+	} else if (!gone) {
+		if (!dark_since) {
+			dark_since = now ? now : 1;
+		} else if (now - dark_since >= GONE_DARK_MS) {
+			gone = true;
+			printk("the controller is off\n");
+			if (presence_usb()) {
+				puck_usb_present(false);
+			}
+			if (puck_usb_is_dual() && g_mode == MODE_BLE) {
+				request_rf_mode();
+			}
+		}
+	}
+	k_work_schedule(&g_presence_work, K_MSEC(GONE_CHECK_MS));
 }
 
 void switch2_request_register(void)
@@ -1383,11 +1463,11 @@ void switch2_registration_complete(void)
 	 * An in-place handover rather than a reboot, which would drop the USB
 	 * dongle while the arming scaffolding is still up.
 	 *
-	 * Not in the dual test, whose left Joy-Con is this connection and
+	 * Not in the Joy-Con pair, whose left Joy-Con is this connection and
 	 * has to stay up to be paired with the right one on USB.
 	 */
 	if (puck_usb_is_dual()) {
-		printk("DUAL TEST: left Joy-Con registered; staying on BLE\n");
+		printk("JOY-CON PAIR: left Joy-Con registered; staying on BLE\n");
 		g_dual_known = true;
 		return;
 	}
@@ -1793,7 +1873,7 @@ int main(void)
 	 * confirmation.
 	 */
 	puck_trace_stage(TR_GATT);
-	/* Not in the dual test: on Change Grip/Order SL+SR means "this one
+	/* Not in the Joy-Con pair: on Change Grip/Order SL+SR means "this one
 	 * alone, sideways", which would take the left Joy-Con out of the
 	 * pair it is there to join. Registering needs no press.
 	 */
@@ -1814,11 +1894,12 @@ int main(void)
 
 	if (puck_usb_is_dual()) {
 		/*
-		 * THE DUAL TEST: advertise as the left Joy-Con, for
-		 * registration, and stay on BLE for good. No give-up timer:
-		 * there is no Steam Controller to hand the radio back to.
+		 * THE JOY-CON PAIR: advertise as the left Joy-Con, to be
+		 * reconnected or registered, with the Steam Controller sharing
+		 * the radio. BLE stays up while the controller does: see
+		 * presence_fn().
 		 */
-		printk("DUAL TEST: USB is a right Joy-Con, BLE a left one, %s\n",
+		printk("JOY-CON PAIR: USB is a right Joy-Con, BLE a left one, %s\n",
 		       g_dual_known ? "advertising to be reconnected"
 				    : "to register from Change Grip/Order");
 		start_adv();
@@ -1850,6 +1931,13 @@ int main(void)
 		       g_mode == MODE_RF ? "done" : "pending");
 	} else {
 		enter_rf_mode();
+	}
+
+	/* After the boot wait, so a controller still associating at power-up
+	 * is not taken for one turned off.
+	 */
+	if (puck_usb_is_pro()) {
+		k_work_schedule(&g_presence_work, K_SECONDS(2));
 	}
 
 	/*

@@ -111,18 +111,12 @@ int switch2_store_clear_bond(int slot);
  */
 #define PUCK_USB_MODE_PRO1   3
 
-/*
- * TEST, one boot: the dual test. USB is a right Joy-Con, BLE a left one,
- * the radio stays on BLE and no Steam Controller is used; both halves send
- * test patterns. Asks whether the console pairs a USB right and a BLE left
- * from one puck, and which connection it takes the left stick from. Armed
- * from the serial console with $action dualtest, and run on the next
- * power-up, so it can be carried to a console.
+/* 4 was the one-boot dual test, the Joy-Con pair type now. A stored 4 reads
+ * as no choice made.
  */
-#define PUCK_USB_MODE_DUAL   4
 
-/* The dual test plugged into a PC, with the serial console, to watch the BLE
- * left Joy-Con live. $action dualpc, one boot.
+/* The Joy-Con pair plugged into a PC, with the serial console, to watch the
+ * BLE left Joy-Con live. $action dualpc, one boot.
  */
 #define PUCK_USB_MODE_DUAL_PC 5
 

@@ -61,6 +61,7 @@ void wake_timing_dump(void);
 #define BOOT_EV_DETACH_JC  0xF2	/* left the bus, to come back as a Joy-Con */
 #define BOOT_EV_DETACH_PRO 0xF3	/* left the bus, to come back as a Pro 2 */
 #define BOOT_EV_ATTACH     0xF4	/* back on the bus after a detach */
+#define BOOT_EV_DETACH_DARK 0xE7	/* left the bus, the controller off */
 #define BOOT_EV_BLE_CONN   0xF5	/* a BLE central connected */
 #define BOOT_EV_BLE_STREAM 0xF6	/* the console opened the BLE report stream */
 #define BOOT_EV_BLE_REG    0xF7	/* registration over BLE completed */

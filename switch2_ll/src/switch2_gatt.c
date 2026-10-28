@@ -481,7 +481,7 @@ const uint8_t *puck_addr(void)
 }
 
 /*
- * THE DUAL TEST'S LEFT JOY-CON (PUCK_USB_MODE_DUAL): over BLE the puck is a
+ * THE JOY-CON PAIR'S LEFT JOY-CON (puck_usb_is_dual()): over BLE the puck is a
  * left Joy-Con while USB is the right one, and to the console those are two
  * controllers, so this one needs its own address: the puck's with the low
  * bit of its first byte flipped. Its SET_MAC answer carries the same, and

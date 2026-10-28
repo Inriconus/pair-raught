@@ -45,13 +45,18 @@ bool puck_usb_has_dongle(void);
  */
 bool puck_usb_needs_rf(void);
 
-/* True if this boot is a Joy-Con pair: the Joy-Con pair type, or the dual
- * test (PUCK_USB_MODE_DUAL in switch2_store.h).
+/* True if this boot is a Joy-Con pair: the Joy-Con pair type, or the same
+ * on a PC (PUCK_USB_MODE_DUAL_PC in switch2_store.h).
  */
 bool puck_usb_is_dual(void);
 
 /* The USB mode this boot took, PUCK_USB_MODE_* in switch2_store.h. */
 uint8_t puck_usb_mode_now(void);
+
+/* Leave the bus (false) or come back (true), powered throughout: what the
+ * host sees of the controller turning off and on. From thread context.
+ */
+void puck_usb_present(bool on);
 
 /* Print this boot's USB identity and the previous one. Bound to console key 's'. */
 void puck_usb_dump_mode(void);

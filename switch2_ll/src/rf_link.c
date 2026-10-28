@@ -502,6 +502,12 @@ static uint8_t build_poll(int slot, uint8_t *p)
  */
 #define WAKE_HOLD_MS  1000u
 
+/* Power-off is two buttons that do nothing else together, with Y hidden
+ * from the console and HOME held back while they are down, so it needs no
+ * more than a moment, as Steam gives it.
+ */
+#define POWEROFF_HOLD_MS 250u
+
 /* Buttons live at report bytes [2..6], little endian. */
 static uint32_t buttons_of(const uint8_t *rep)
 {
@@ -655,8 +661,8 @@ static void chord_check(int slot, const uint8_t *rep)
 {
 	uint32_t b = buttons_of(rep);
 
-	if (chord_held(b, TB_STEAM | TB_Y, &g_chord_ms[slot],
-		       &g_chord_fired[slot])) {
+	if (chord_held_for(b, TB_STEAM | TB_Y, POWEROFF_HOLD_MS, &g_chord_ms[slot],
+			   &g_chord_fired[slot])) {
 		printk("rf: slot%d Steam+Y held: powering the controller off\n",
 		       slot);
 		rf_queue_power_off(slot);
@@ -1074,6 +1080,14 @@ void rf_link_share_start(void)
 	}
 	rf_link_init();
 	g_shared = true;
+}
+
+/* Stop sharing: the RF thread polls on its own again once set active. From
+ * thread context, with BLE disabled.
+ */
+void rf_link_share_stop(void)
+{
+	g_shared = false;
 }
 
 bool rf_link_shared(void)

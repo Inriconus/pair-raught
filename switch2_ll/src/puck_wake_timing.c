@@ -287,6 +287,9 @@ static const char *ev_name(uint8_t t)
 	if (t == BOOT_EV_ATTACH) {
 		return "USB attach";
 	}
+	if (t == BOOT_EV_DETACH_DARK) {
+		return "USB detach, the controller off";
+	}
 	if (t == BOOT_EV_BLE_CONN) {
 		return "BLE connected";
 	}

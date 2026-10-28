@@ -354,8 +354,8 @@ uint8_t switch2_store_load_usb_mode(void)
 					 : PUCK_USB_MODE_DONGLE;
 	}
 	if (v == PUCK_USB_MODE_DONGLE || v == PUCK_USB_MODE_MOUSE ||
-	    v == PUCK_USB_MODE_PRO1 || v == PUCK_USB_MODE_DUAL ||
-	    v == PUCK_USB_MODE_DUAL_PC || v == PUCK_USB_MODE_WAKE) {
+	    v == PUCK_USB_MODE_PRO1 || v == PUCK_USB_MODE_DUAL_PC ||
+	    v == PUCK_USB_MODE_WAKE) {
 		return v;
 	}
 	return PUCK_USB_MODE_PRO;
@@ -408,8 +408,8 @@ uint8_t switch2_store_take_usb_mode(void)
 	 * excursions: one boot, then back to being a Pro Controller.
 	 */
 	if ((v == PUCK_USB_MODE_DONGLE || v == PUCK_USB_MODE_MOUSE ||
-	     v == PUCK_USB_MODE_PRO1 || v == PUCK_USB_MODE_DUAL ||
-	     v == PUCK_USB_MODE_DUAL_PC || v == PUCK_USB_MODE_WAKE) &&
+	     v == PUCK_USB_MODE_PRO1 || v == PUCK_USB_MODE_DUAL_PC ||
+	     v == PUCK_USB_MODE_WAKE) &&
 	    g_mounted) {
 		nvs_delete(&fs, NVS_ID_USB_MODE);
 	}

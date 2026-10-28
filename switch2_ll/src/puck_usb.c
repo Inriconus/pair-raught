@@ -92,7 +92,7 @@ static bool g_has_dongle;
 static bool g_has_mouse;
 static uint8_t g_mode_now;
 static uint8_t g_type;	/* the type this boot took, if PRO */
-static bool g_dual;	/* the dual test, PUCK_USB_MODE_DUAL */
+static bool g_dual;	/* the Joy-Con pair: the type, or $action dualpc */
 static uint8_t g_prev_mode = 0xFF;
 
 /*
@@ -217,8 +217,7 @@ int puck_usb_init(void)
 		       (mode == PUCK_USB_MODE_WAKE) ? PUCK_TYPE_PRO2 : 0xFF;
 
 	g_type = type;
-	bool dual = (mode == PUCK_USB_MODE_DUAL) || dual_pc ||
-		    type == PUCK_TYPE_PAIR;
+	bool dual = dual_pc || type == PUCK_TYPE_PAIR;
 	bool pro = (mode == PUCK_USB_MODE_PRO || mode == PUCK_USB_MODE_PRO1 ||
 		    mode == PUCK_USB_MODE_WAKE || dual);
 	bool want_pro = pro;
@@ -557,6 +556,20 @@ uint8_t puck_usb_mode_now(void)
 	return g_mode_now;
 }
 
+/*
+ * Leave the bus, or come back to it, with the puck still powered: a
+ * controller turned off and on again, to the host. The class state stays
+ * as it was, so it comes back as the same pad.
+ */
+void puck_usb_present(bool on)
+{
+	int err = on ? usbd_enable(&puck_usbd) : usbd_disable(&puck_usbd);
+
+	boot_record_event(on ? BOOT_EV_ATTACH : BOOT_EV_DETACH_DARK);
+	printk("usb: %s the bus, the controller %s -> %d\n",
+	       on ? "back on" : "off", on ? "answering" : "off", err);
+}
+
 static const char *mode_name(uint8_t m)
 {
 	switch (m) {
@@ -564,7 +577,6 @@ static const char *mode_name(uint8_t m)
 	case PUCK_USB_MODE_PRO:    return "the saved controller type";
 	case PUCK_USB_MODE_MOUSE:  return "MOUSE ONLY";
 	case PUCK_USB_MODE_PRO1:   return "PRO CONTROLLER, one boot";
-	case PUCK_USB_MODE_DUAL:   return "TEST: USB RIGHT JOY-CON + BLE LEFT";
 	case PUCK_USB_MODE_DUAL_PC: return "TEST: BLE LEFT JOY-CON, ON A PC";
 	case PUCK_USB_MODE_WAKE:   return "Pro Controller 2, one boot to wake";
 	default:                   return "(no record)";

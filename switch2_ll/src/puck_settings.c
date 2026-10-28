@@ -622,22 +622,9 @@ static void cfg_action(const char *what)
 		       next == PUCK_USB_MODE_PRO ? "pro" : "dongle", CFG_END);
 		k_sleep(K_MSEC(250));
 		sys_reboot(SYS_REBOOT_COLD);
-	} else if (!strcmp(what, "dualtest")) {
-		/*
-		 * TEST: arm the dual test (switch2_store.h) for the next
-		 * power-up, without rebooting, so it runs where the puck is
-		 * plugged in next: a console.
-		 */
-		if (switch2_store_save_usb_mode(PUCK_USB_MODE_DUAL)) {
-			printk("%s\nerror=could not save mode\n%s\n", CFG_BEGIN,
-			       CFG_END);
-			return;
-		}
-		printk("%s\nok=dual test armed for the next power-up\n%s\n",
-		       CFG_BEGIN, CFG_END);
 	} else if (!strcmp(what, "dualpc")) {
-		/* TEST: the dual test's left Joy-Con on a PC, with the serial
-		 * console, rebooting into it now.
+		/* TEST: the Joy-Con pair's left Joy-Con on a PC, with the
+		 * serial console, rebooting into it now.
 		 */
 		if (switch2_store_save_usb_mode(PUCK_USB_MODE_DUAL_PC)) {
 			printk("%s\nerror=could not save mode\n%s\n", CFG_BEGIN,
