@@ -557,6 +557,29 @@ bool switch2_store_load_settings(void *cfg, size_t len)
 }
 
 /*
+ * The colors of the types that have their own (puck_settings.h), a record of
+ * their own because the settings record has no room left. Length-checked on
+ * read the same way.
+ */
+#define NVS_ID_COLORS 38
+
+int switch2_store_save_colors(const void *col, size_t len)
+{
+	if (!g_mounted) {
+		return -EIO;
+	}
+	return nvs_write(&fs, NVS_ID_COLORS, col, len) < 0 ? -EIO : 0;
+}
+
+bool switch2_store_load_colors(void *col, size_t len)
+{
+	if (!g_mounted) {
+		return false;
+	}
+	return nvs_read(&fs, NVS_ID_COLORS, col, len) == (ssize_t)len;
+}
+
+/*
  * The chimes' notes (see puck_melody.h), one id each rather than part of the
  * settings record, which has to keep its size for older records to load.
  * Length-checked on read the same way.

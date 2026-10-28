@@ -4,6 +4,7 @@
 
 #include <zephyr/kernel.h>
 #include <string.h>
+#include <errno.h>
 
 #include "puck_settings.h"
 #include "switch2_store.h"
@@ -16,6 +17,30 @@
 #include "puck_melody.h"
 
 struct puck_settings g_cfg;
+struct puck_colors g_col;
+
+/*
+ * The newer types' colors as they ship. The Pro Controller 2 as a real one
+ * comes (ns2_info.h): a highlight or grip matching the body draws it with no
+ * sticks. The Joy-Cons as the puck has always dressed them, GameCube indigo
+ * (switch2_memory.c), so nothing changes until someone picks.
+ */
+static void puck_colors_defaults(struct puck_colors *c)
+{
+	static const uint8_t PRO2[4][3] = {
+		{ 0x23, 0x23, 0x23 }, { 0xA0, 0xA0, 0xA0 },
+		{ 0xE6, 0xE6, 0xE6 }, { 0x32, 0x32, 0x32 },
+	};
+	static const uint8_t JC[4][3] = {
+		{ 0x5C, 0x4B, 0x99 }, { 0x43, 0xB0, 0x2A },
+		{ 0xE8, 0xC0, 0x22 }, { 0x4A, 0x3D, 0x80 },
+	};
+
+	c->version = PUCK_COLORS_VERSION;
+	memcpy(c->pro2, PRO2, sizeof(PRO2));
+	memcpy(c->jc_l, JC, sizeof(JC));
+	memcpy(c->jc_r, JC, sizeof(JC));
+}
 
 static uint8_t pad_target_index(const char *name);
 
@@ -126,9 +151,14 @@ void puck_settings_init(void)
 	puck_settings_defaults(&g_cfg);
 
 	/* The chime's notes are their own record, loaded here so everything
-	 * the config page edits is ready at the same point in boot.
+	 * the config page edits is ready at the same point in boot. So are
+	 * the newer types' colors.
 	 */
 	puck_chime_init();
+	if (!switch2_store_load_colors(&g_col, sizeof(g_col)) ||
+	    g_col.version != PUCK_COLORS_VERSION) {
+		puck_colors_defaults(&g_col);
+	}
 
 	if (!switch2_store_load_settings(&stored, sizeof(stored))) {
 		printk("cfg: no stored settings: using defaults\n");
@@ -223,7 +253,11 @@ void puck_settings_init(void)
 int puck_settings_save(void)
 {
 	g_cfg.version = PUCK_SETTINGS_VERSION;
-	return switch2_store_save_settings(&g_cfg, sizeof(g_cfg));
+	g_col.version = PUCK_COLORS_VERSION;
+	if (switch2_store_save_settings(&g_cfg, sizeof(g_cfg))) {
+		return -EIO;
+	}
+	return switch2_store_save_colors(&g_col, sizeof(g_col));
 }
 
 void puck_settings_dump(void)
@@ -365,6 +399,24 @@ static const struct cfg_field CFG_FIELDS[] = {
 	{ "color.buttons.r",  &g_cfg.col_buttons[0],   1, 0, 255 },
 	{ "color.buttons.g",  &g_cfg.col_buttons[1],   1, 0, 255 },
 	{ "color.buttons.b",  &g_cfg.col_buttons[2],   1, 0, 255 },
+	/* The newer types' four triples each, in their own record (g_col) */
+#define COLOR_FIELD(key, rgb)					\
+	{ key ".r", &(rgb)[0], 1, 0, 255 },			\
+	{ key ".g", &(rgb)[1], 1, 0, 255 },			\
+	{ key ".b", &(rgb)[2], 1, 0, 255 }
+	COLOR_FIELD("color.pro2.body",      g_col.pro2[COL_BODY]),
+	COLOR_FIELD("color.pro2.buttons",   g_col.pro2[COL_BUTTONS]),
+	COLOR_FIELD("color.pro2.highlight", g_col.pro2[COL_HIGHLIGHT]),
+	COLOR_FIELD("color.pro2.grip",      g_col.pro2[COL_GRIP]),
+	COLOR_FIELD("color.jcl.body",       g_col.jc_l[COL_BODY]),
+	COLOR_FIELD("color.jcl.buttons",    g_col.jc_l[COL_BUTTONS]),
+	COLOR_FIELD("color.jcl.highlight",  g_col.jc_l[COL_HIGHLIGHT]),
+	COLOR_FIELD("color.jcl.grip",       g_col.jc_l[COL_GRIP]),
+	COLOR_FIELD("color.jcr.body",       g_col.jc_r[COL_BODY]),
+	COLOR_FIELD("color.jcr.buttons",    g_col.jc_r[COL_BUTTONS]),
+	COLOR_FIELD("color.jcr.highlight",  g_col.jc_r[COL_HIGHLIGHT]),
+	COLOR_FIELD("color.jcr.grip",       g_col.jc_r[COL_GRIP]),
+#undef COLOR_FIELD
 	{ "map.l4",           &g_cfg.map_l4,           1, 0, PAD_TARGET_MAX },
 	{ "map.r4",           &g_cfg.map_r4,           1, 0, PAD_TARGET_MAX },
 	{ "map.l5",           &g_cfg.map_l5,           1, 0, PAD_TARGET_MAX },
@@ -427,6 +479,7 @@ static void cfg_emit_all(void)
 static void cfg_restore_defaults(void)
 {
 	puck_settings_defaults(&g_cfg);
+	puck_colors_defaults(&g_col);
 
 	printk("%s\n", CFG_BEGIN);
 	if (puck_settings_save()) {

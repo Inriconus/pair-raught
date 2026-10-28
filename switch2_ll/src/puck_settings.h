@@ -144,6 +144,29 @@ struct puck_settings {
 /* A type's name for logs and the console. */
 const char *puck_settings_type_name(uint8_t type);
 
+/*
+ * THE COLORS OF THE NEWER TYPES, a record of their own (the settings record
+ * is full). Each is the four triples a Switch 2 controller's info block
+ * carries at 0x13000 + 25: body, buttons, then a highlight (the accent bar
+ * on a Joy-Con) and the grips. The Switch 1 Pro Controller's are col_body
+ * and col_buttons above: the console uses only those two of its four.
+ */
+#define PUCK_COLORS_VERSION 1
+
+#define COL_BODY	0
+#define COL_BUTTONS	1
+#define COL_HIGHLIGHT	2
+#define COL_GRIP	3
+
+struct puck_colors {
+	uint8_t version;
+	uint8_t pro2[4][3];
+	uint8_t jc_l[4][3];
+	uint8_t jc_r[4][3];
+};
+
+extern struct puck_colors g_col;
+
 /* The live settings. Read freely; change through puck_settings_save(). */
 extern struct puck_settings g_cfg;
 

@@ -859,15 +859,12 @@ static uint8_t ns2_flash_read(uint32_t addr, uint8_t *out, uint8_t len)
 	return 0;
 }
 
-/* Body and buttons still at the shared defaults, puck_settings_defaults(). */
-static bool ns2_colors_untouched(void)
+/* A right Joy-Con's info block gets the right one's colors. */
+static void ns2_jc_colors(uint8_t *info, uint8_t len)
 {
-	for (unsigned k = 0; k < 3; k++) {
-		if (g_cfg.col_body[k] != 0x32 || g_cfg.col_buttons[k] != 0xE6) {
-			return false;
-		}
+	if (len >= NS2_INFO_COLORS + 12) {
+		memcpy(&info[NS2_INFO_COLORS], g_col.jc_r, 12);
 	}
-	return true;
 }
 
 static void ns2_identity_block(uint8_t *info, uint8_t len)
@@ -879,6 +876,7 @@ static void ns2_identity_block(uint8_t *info, uint8_t len)
 	 */
 	if (g_jc) {
 		switch2_memory_build(NS2_ADDR_CONTROLLER_INFO, info, len);
+		ns2_jc_colors(info, len);
 		return;
 	}
 
@@ -911,21 +909,13 @@ static void ns2_identity_block(uint8_t *info, uint8_t len)
 	}
 
 	/*
-	 * Body and buttons are the configured ones. Highlight and grip keep
-	 * the stock block's values: the console draws the controller from
-	 * these four, and with highlight and grip set to the body color it
-	 * drew one with no sticks on it. Stock values brought them back.
-	 *
-	 * COLORS NEVER CHANGED read as this identity's own stock ones. The
-	 * defaults (body 32, buttons E6) are the Switch 1 Pro Controller's,
-	 * where both identities share the setting, so left alone they would
-	 * dress a Pro Controller 2 as the older pad. A real one is body 23,
-	 * buttons A0, which is what NS2_INFO_BLOCK already carries. Colors
-	 * someone picked are used as they are. The config page shows the same.
+	 * The Pro Controller 2's own four, body, buttons, highlight and grip,
+	 * which ship as a real one's. The console draws the controller from
+	 * them, and with highlight and grip set to the body color it drew one
+	 * with no sticks on it.
 	 */
-	if (len >= NS2_INFO_COLORS + 12 && !ns2_colors_untouched()) {
-		memcpy(&info[NS2_INFO_COLORS + 0], g_cfg.col_body, 3);
-		memcpy(&info[NS2_INFO_COLORS + 3], g_cfg.col_buttons, 3);
+	if (len >= NS2_INFO_COLORS + 12) {
+		memcpy(&info[NS2_INFO_COLORS], g_col.pro2, 12);
 	}
 }
 
@@ -951,6 +941,7 @@ static void ns2_vreq_fill(void)
 	 */
 	switch2_memory_build(NS2_ADDR_CONTROLLER_INFO, g_vreq_identity_jc,
 			     sizeof(g_vreq_identity_jc));
+	ns2_jc_colors(g_vreq_identity_jc, sizeof(g_vreq_identity_jc));
 	memcpy(g_vreq_state_jc, g_vreq_state, sizeof(g_vreq_state_jc));
 	g_vreq_state_jc[0] = 0x02;
 	g_vreq_state_jc[1] = 0x01;

@@ -799,6 +799,10 @@ static void handle_memory_read(struct bt_conn *conn, const uint8_t *req, uint16_
 		info[20] = 0x67;
 		info[21] = 0x20;
 		info[15] = (uint8_t)(info[15] == '9' ? '0' : info[15] + 1);
+		/* the left one's own colors: body, buttons, accent, grip */
+		if (content_len >= 37) {
+			memcpy(&info[25], g_col.jc_l, 12);
+		}
 	}
 	if (puck_usb_is_dual() && addr == 0x00013060UL && content_len >= 2) {
 		inner[8] = 0x51;

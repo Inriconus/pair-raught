@@ -183,6 +183,10 @@ uint8_t switch2_store_load_mouse_ev(void);
 int switch2_store_save_settings(const void *cfg, size_t len);
 bool switch2_store_load_settings(void *cfg, size_t len);
 
+/* The per-type colors' record, struct puck_colors. */
+int switch2_store_save_colors(const void *col, size_t len);
+bool switch2_store_load_colors(void *col, size_t len);
+
 /*
  * A chime's notes, one NVS id per chime (id is a puck_chime_id). Kept out of the
  * settings record, which has to keep its size for older records to load, and
