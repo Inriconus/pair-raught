@@ -688,6 +688,27 @@ void puck_hid_restore_bonds(void)
 			       (char *)g_bond[i] + 8);
 		}
 	}
+
+	/*
+	 * THE CONTROLLER LIVES IN SLOT 0. Steam pairs into whichever slot it
+	 * likes, but every controller type reads slot 0. The session address
+	 * comes from the bond, not the slot, so moving it keeps the link.
+	 */
+	for (int i = 1; i < PUCK_HID_SLOTS && !g_bond_used[0]; i++) {
+		if (!g_bond_used[i]) {
+			continue;
+		}
+		if (switch2_store_save_bond(0, g_bond[i])) {
+			printk("hid%d: could not move the bond to slot 0\n", i);
+			break;
+		}
+		memcpy(g_bond[0], g_bond[i], BOND_LEN);
+		g_bond_used[0] = true;
+		g_bond_used[i] = false;
+		memset(g_bond[i], 0, BOND_LEN);
+		switch2_store_clear_bond(i);
+		printk("hid%d: bond moved to slot 0\n", i);
+	}
 }
 
 int puck_hid_register_all(void)
