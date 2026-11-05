@@ -571,6 +571,9 @@
    * between tabs, as a tab list does.
    */
   const tabs = [...document.querySelectorAll('.tabs [role="tab"]')];
+  /* drawRoll()'s flag, declared up here because restoring the Chimes tab
+     below draws the graph before the rest of the script has run. */
+  let rollQueued = false;
   function showTab(name, focus) {
     if (!tabs.some(t => t.dataset.tab === name)) { name = tabs[0].dataset.tab; }
     for (const t of tabs) {
@@ -1140,7 +1143,6 @@
   }
 
   /* Pointer moves come faster than frames: draw once per frame. */
-  let rollQueued = false;
   function drawRoll() {
     if (rollQueued) { return; }
     rollQueued = true;
@@ -2117,9 +2119,12 @@
 
   async function connect() {
     try {
-      port = await navigator.serial.requestPort({});
-      /* The default 255-byte buffer can lose a chunk of a long reply. */
-      await port.open({ baudRate: 115200, bufferSize: 65536 });
+      const picked = await navigator.serial.requestPort({});
+      /* The default 255-byte buffer can lose a chunk of a long reply. Kept
+         only once open, or a failed open would turn the next click into a
+         Disconnect. */
+      await picked.open({ baudRate: 115200, bufferSize: 65536 });
+      port = picked;
       /* Without DTR asserted the puck ignores every byte, silently. */
       await port.setSignals({ dataTerminalReady: true, requestToSend: true });
 
@@ -2227,6 +2232,11 @@
     $('#empty').innerHTML =
       'This browser cannot talk to serial devices.<br>Use Chrome or Edge.';
     $('#connect').disabled = true;
+  } else {
+    /* The puck unplugged or rebooted: back to Connect, ready for the next. */
+    navigator.serial.addEventListener('disconnect', e => {
+      if (port && e.target === port) { disconnect('Puck disconnected'); }
+    });
   }
 })();
 </script>
