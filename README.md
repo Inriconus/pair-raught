@@ -313,12 +313,15 @@ the SDK, which it clears on every run.
 
 The output is `switch2_ll/switch2_ll.uf2`, which is the file you copy onto the board.
 
-Before the first build, apply the patch to Zephyr's software link layer in the SDK. The build does not
-do this for you, and it only needs doing once per SDK install. Without it the console never completes a
-connection. "The BLE protocol" below explains why.
+Before the first build, apply both patches to Zephyr's software link layer in the SDK. The build does not
+do this for you, and it only needs doing once per SDK install. Without the first the console never
+completes a connection ("The BLE protocol" below explains why). Without the second the Joy-Con pair
+builds but loses the Steam Controller while its left Joy-Con is connected, because RF cannot poll
+between BLE events.
 
     cd <nRF Connect SDK>/zephyr
     git apply <path to this repo>/patches/ull_peripheral-accept-5ms.patch
+    git apply <path to this repo>/patches/lll-radio-idle-hook.patch
 
 </details>
 
