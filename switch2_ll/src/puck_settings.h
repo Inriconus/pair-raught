@@ -52,7 +52,7 @@ struct puck_settings {
 	/* --- waking a sleeping console ------------------------------------ */
 	uint8_t wake_enabled;		/* 0 = the chord does nothing */
 	uint8_t unlock_enabled;		/* 0 = wake, but do not press anything */
-	uint16_t unlock_mask;		/* which button clears the lock screen */
+	uint16_t unlock_mask;		/* unused: the unlock always presses B */
 	uint8_t unlock_presses;		/* how many times to press it */
 	uint8_t unlock_delay;		/* reports to wait for the lock screen */
 	uint8_t unlock_down;		/* reports a press is held */

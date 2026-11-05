@@ -116,3 +116,14 @@
 		in-polling-period-us = <8000>;
 	};
 };
+
+/*
+ * The USB console's send buffer. A full one throws bytes away rather than
+ * waiting, and the config page's longest reply, $fields, is about 3 KB: at
+ * the default 1 KB it lost pieces of itself and its end marker, so the page
+ * never built its sliders. Room for every reply at once, so no reply has to
+ * pace itself and nothing that prints ever waits.
+ */
+&board_cdc_acm_uart {
+	tx-fifo-size = <8192>;
+};

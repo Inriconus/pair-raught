@@ -27,7 +27,7 @@
  *
  *   p  advertise for pairing        w  advertise in wake mode
  *   x  go silent, then advertise    h  arm a HOME press
- *   u  cycle the unlock button      m  switch USB identity
+ *   m  switch USB identity
  *   r  hand the radio to RF         e  hand the radio to BLE
  *   b  reboot to the bootloader drive
  *   t  play a 440 Hz haptic tone     T  the same on the rumble motor
@@ -248,10 +248,11 @@ static void console_thread(void *a, void *b, void *c)
 	 * untouched.
 	 */
 	/* Room for the longest config command, "$chime dongle set" with every
-	 * note at its widest: sixteen of "2000:1000:4 " is 192 characters.
+	 * note at its widest: 32 of "2000:2000:4:2000:1000:255:2:2000:-24 " is 1184
+	 * characters.
 	 */
-	static char line[256];
-	static uint8_t used;
+	static char line[1280];
+	static uint16_t used;
 	static bool in_cmd;
 
 	console_init();
@@ -397,10 +398,6 @@ static void console_thread(void *a, void *b, void *c)
 		case 'H':
 			switch2_gatt_arm_wake();
 			break;
-		case 'u':
-		case 'U':
-			switch2_gatt_cycle_unlock_button();
-			break;
 		case 'r':
 		case 'R':
 			request_rf_mode();
@@ -490,7 +487,7 @@ static void console_thread(void *a, void *b, void *c)
 			puck_haptic_stop(slot, haptic);
 			k_sleep(K_MSEC(100));
 			puck_haptic_tone(slot, haptic, 440,
-					 PUCK_HAPTIC_GAIN_MEDIUM);
+					 PUCK_HAPTIC_GAIN_MEDIUM, 500, 0, 0);
 			k_sleep(K_MSEC(500));
 			puck_haptic_stop(slot, haptic);
 			printk("tone: stop sent\n");
@@ -520,7 +517,7 @@ static void console_thread(void *a, void *b, void *c)
 			printk("keys:\n"
 			       "  p advertise for pairing    w advertise in wake mode\n"
 			       "  x go silent then advertise h arm a HOME press\n"
-			       "  u cycle unlock button      m switch USB identity\n"
+			       "  m switch USB identity\n"
 			       "  r radio to RF              e radio to BLE\n"
 			       "  b bootloader drive         t tone test (T: rumble)\n"
 			       "  k play the wake chime      l last wake timing\n"

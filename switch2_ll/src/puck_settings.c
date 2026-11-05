@@ -70,7 +70,6 @@ void puck_settings_defaults(struct puck_settings *s)
 	 */
 	s->wake_enabled = 1;
 	s->unlock_enabled = 1;
-	s->unlock_mask = 0x0001;	/* B */
 	s->unlock_presses = 4;
 	s->unlock_delay = 60;		/* ~1.8 s */
 
@@ -263,9 +262,8 @@ int puck_settings_save(void)
 void puck_settings_dump(void)
 {
 	printk("\n--- settings (version %u) ---\n", g_cfg.version);
-	printk("  wake        : %s  button=0x%04X  presses=%u\n",
-	       g_cfg.wake_enabled ? "enabled" : "DISABLED", g_cfg.unlock_mask,
-	       g_cfg.unlock_presses);
+	printk("  wake        : %s  presses=%u\n",
+	       g_cfg.wake_enabled ? "enabled" : "DISABLED", g_cfg.unlock_presses);
 	printk("  chimes      : wake %s, mode switch %s, volume=%u (gain %d)\n",
 	       g_cfg.wake_sound ? "on" : "off", g_cfg.mode_sound ? "on" : "off",
 	       g_cfg.chime_volume, puck_chime_gain());
@@ -380,7 +378,6 @@ static const struct cfg_field CFG_FIELDS[] = {
 	{ "chime.mode",       &g_cfg.mode_sound,       1, 0, 1 },
 	{ "usb.type",         &g_cfg.usb_type,         1, 0, PUCK_TYPE_MAX },
 	{ "face.position",    &g_cfg.face_by_position, 1, 0, 1 },
-	{ "wake.button",      &g_cfg.unlock_mask,      2, 0, 0xFFFF },
 	{ "wake.presses",     &g_cfg.unlock_presses,   1, 1, 20 },
 	{ "wake.delay",       &g_cfg.unlock_delay,     1, 0, 255 },
 	{ "wake.press_time",  &g_cfg.unlock_down,      1, 1, 255 },
@@ -460,14 +457,20 @@ static void cfg_emit_fields(void)
 	printk("%s\n", CFG_END);
 }
 
-static void cfg_emit_all(void)
+/* The version and every value, inside a reply block. */
+static void cfg_emit_values(void)
 {
-	printk("%s\n", CFG_BEGIN);
 	printk("version=%u\n", g_cfg.version);
 	for (size_t i = 0; i < ARRAY_SIZE(CFG_FIELDS); i++) {
 		printk("%s=%u\n", CFG_FIELDS[i].key,
 		       field_get(&CFG_FIELDS[i]));
 	}
+}
+
+static void cfg_emit_all(void)
+{
+	printk("%s\n", CFG_BEGIN);
+	cfg_emit_values();
 	printk("%s\n", CFG_END);
 }
 
@@ -487,11 +490,7 @@ static void cfg_restore_defaults(void)
 	} else {
 		printk("ok=defaults\n");
 	}
-	printk("version=%u\n", g_cfg.version);
-	for (size_t i = 0; i < ARRAY_SIZE(CFG_FIELDS); i++) {
-		printk("%s=%u\n", CFG_FIELDS[i].key,
-		       field_get(&CFG_FIELDS[i]));
-	}
+	cfg_emit_values();
 	printk("%s\n", CFG_END);
 }
 
@@ -593,8 +592,14 @@ static void cfg_status(void)
 {
 	const uint8_t *bond = puck_hid_bond(0);
 
+	size_t free, total;
+
 	printk("%s\n", CFG_BEGIN);
 	printk("mode=%s\n", puck_usb_is_pro() ? "pro" : "dongle");
+	if (!switch2_store_space(&free, &total)) {
+		printk("store_free=%u\nstore_total=%u\n", (unsigned)free,
+		       (unsigned)total);
+	}
 	if (bond) {
 		printk("controller=%.16s\n", (const char *)bond + 8);
 		printk("controller_live=%u\n", rf_link_slot_conn(0) ? 1 : 0);
@@ -701,14 +706,15 @@ static void cfg_action(const char *what)
  *
  *   $chime names                  names=<name>,<name>,...
  *   $chime <name> get             limits, channels=<haptic>,... (the default
- *                                 first), then note=hz,ms,haptic per note
+ *                                 first), then note=hz,ms,haptic,wait,lfo,
+ *                                 depth,vibrate,to,strength per note
  *   $chime <name> set <notes>     check, save and use it; replies as get does
  *   $chime <name> test <notes>    check and play it now, without saving
  *   $chime <name> defaults        restore that chime's default and save it
  *
- * <notes> is hz:ms:haptic separated by spaces; a note without :haptic plays on
- * the default. hz 0 is a rest. The names, limits and haptics come from the
- * firmware, so the page builds its editor from what this firmware has and
+ * <notes> is hz:ms[:haptic[:wait[:lfo[:depth[:vibrate[:to[:strength]]]]]]]
+ * separated by spaces: see puck_chime_parse(). hz 0 is a rest. The names, limits and haptics come from
+ * the firmware, so the page builds its editor from what this firmware has and
  * accepts, as it does sliders.
  */
 static void cfg_emit_chime(const struct puck_chime *c)
@@ -721,14 +727,21 @@ static void cfg_emit_chime(const struct puck_chime *c)
 	printk("ms_min=%u\nms_max=%u\nrest_ms_min=%u\n", PUCK_CHIME_MS_MIN,
 	       PUCK_CHIME_MS_MAX, PUCK_CHIME_REST_MS_MIN);
 	printk("total_ms_max=%u\n", PUCK_CHIME_TOTAL_MS_MAX);
+	printk("lfo_max=%u\ndepth_max=%u\nvibrate_max=%u\n", PUCK_CHIME_LFO_MAX,
+	       PUCK_CHIME_DEPTH_MAX, PUCK_CHIME_VIBRATE_MAX);
+	printk("strength_min=%d\nstrength_max=%d\n", PUCK_CHIME_STRENGTH_MIN,
+	       PUCK_CHIME_STRENGTH_MAX);
 	printk("channels=");
 	for (size_t i = 0; i < n; i++) {
 		printk("%s%u", i ? "," : "", channels[i]);
 	}
 	printk("\n");
 	for (int i = 0; i < c->count; i++) {
-		printk("note=%u,%u,%u\n", c->notes[i].hz, c->notes[i].ms,
-		       c->notes[i].haptic);
+		const struct puck_note *n = &c->notes[i];
+
+		printk("note=%u,%u,%u,%u,%u,%u,%u,%u,%d\n", n->hz, n->ms,
+		       n->haptic, n->wait, n->lfo_hz, n->lfo_depth, n->vibrate,
+		       n->to_hz, n->strength);
 	}
 }
 

@@ -112,6 +112,23 @@ bool switch2_store_ready(void)
 	return g_mounted;
 }
 
+int switch2_store_space(size_t *free, size_t *total)
+{
+	ssize_t f;
+
+	if (!g_mounted) {
+		return -EIO;
+	}
+	f = nvs_calc_free_space(&fs);
+	if (f < 0) {
+		return (int)f;
+	}
+	*free = (size_t)f;
+	/* One sector is always kept empty for the next garbage collection. */
+	*total = (size_t)fs.sector_size * (fs.sector_count - 1U);
+	return 0;
+}
+
 int switch2_store_save_key(const uint8_t key[16])
 {
 	ssize_t n;
@@ -585,17 +602,24 @@ bool switch2_store_load_colors(void *col, size_t len)
  * Length-checked on read the same way.
  *
  * 28 was the wake chime's id before there were others, and still is, so a
- * wake chime saved then still loads. Four ids are set aside for chimes.
+ * wake chime saved then still loads. 28 to 31 are the first four chimes, and
+ * the ids after them were taken by then, so the fifth and sixth are 39 and 40.
  */
-#define NVS_ID_CHIME_BASE 28
-#define NVS_CHIME_IDS     4
+#define NVS_ID_CHIME_BASE  28
+#define NVS_ID_CHIME_BASE2 39
+#define NVS_CHIME_IDS      6
+
+static uint16_t chime_nvs_id(int id)
+{
+	return id < 4 ? NVS_ID_CHIME_BASE + id : NVS_ID_CHIME_BASE2 + (id - 4);
+}
 
 int switch2_store_save_chime(int id, const void *chime, size_t len)
 {
 	if (!g_mounted || id < 0 || id >= NVS_CHIME_IDS) {
 		return -EIO;
 	}
-	return nvs_write(&fs, NVS_ID_CHIME_BASE + id, chime, len) < 0 ? -EIO : 0;
+	return nvs_write(&fs, chime_nvs_id(id), chime, len) < 0 ? -EIO : 0;
 }
 
 /*
@@ -646,7 +670,7 @@ bool switch2_store_load_chime(int id, void *chime, size_t len)
 	if (!g_mounted || id < 0 || id >= NVS_CHIME_IDS) {
 		return false;
 	}
-	return nvs_read(&fs, NVS_ID_CHIME_BASE + id, chime, len) == (ssize_t)len;
+	return nvs_read(&fs, chime_nvs_id(id), chime, len) == (ssize_t)len;
 }
 
 /*

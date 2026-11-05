@@ -29,6 +29,17 @@
   /* The cards flow into as many columns as fit, one on a phone. */
   #panel { column-width: 26rem; column-gap: 1rem; }
   #panel > section { break-inside: avoid; }
+  /* The cards in groups, one tab showing at a time. Above the columns, and on
+     a phone it scrolls sideways rather than wrapping. */
+  .tabs { column-span: all; display:flex; gap:.25rem; overflow-x:auto;
+          border-bottom:1px solid var(--line); margin-bottom:1rem; }
+  .tabs button { border:0; border-bottom:2px solid transparent; border-radius:0;
+                 background:none; color:var(--dim); padding:.55rem .9rem;
+                 white-space:nowrap; margin-bottom:-1px; }
+  .tabs button:hover { color:var(--ink); }
+  .tabs button[aria-selected="true"] { color:var(--ink); border-bottom-color:var(--accent);
+                                       font-weight:600; }
+  #panel > section.off { display:none; }
   h1 { font-size:1.35rem; margin:0 0 .25rem; }
   /* The banner is the title. */
   .top { display:flex; align-items:center; justify-content:space-between;
@@ -78,16 +89,63 @@
   .hide { display:none; }
   footer { color:var(--dim); font-size:.85rem; margin-top:1.5rem; }
 
-  /* Chime editor: one line per note, wrapping on a narrow screen. */
-  .notes { display:flex; flex-direction:column; gap:.4rem; margin:.6rem 0; }
-  .note { display:flex; gap:.4rem; align-items:center; flex-wrap:wrap; }
-  .note .idx { color:var(--dim); font-size:.85rem; min-width:1.4rem; text-align:right; }
-  .note select { width:5.2rem; }
-  .note select.chan { width:8.5rem; }
-  .note input[type=number] { width:5rem; }
-  .note .unit { color:var(--dim); font-size:.85rem; }
-  .note button { padding:.3rem .6rem; }
+  /* Chime editor: the widest card, so it spans the columns. One graph for the
+     whole tune, pitch up and time across, each note a bar in its haptic's
+     color. The table below holds the exact numbers. */
+  #panel > section#chimes { column-span: all; }
+  .haptics { display:flex; gap:.4rem; flex-wrap:wrap; align-items:center; margin:.6rem 0 .4rem; }
+  .haptics button { display:inline-flex; align-items:center; gap:.4rem; padding:.3rem .6rem;
+                    font-size:.85rem; }
+  .haptics button[aria-pressed="true"] { border-color:var(--ink); }
+  .haptics .sw { width:.75rem; height:.75rem; border-radius:.2rem; }
+  .haptics .live { margin-left:auto; display:inline-flex; gap:.35rem; align-items:center;
+                   color:var(--dim); font-size:.85rem; cursor:pointer; }
+  .graph svg { display:block; width:100%; user-select:none; outline:none;
+               border:1px solid var(--line); border-radius:.4rem; background:var(--bg); }
+  .graph svg:focus-visible { border-color:var(--accent); }
+  .graph svg { cursor:grab; }
+  .graph svg.panning { cursor:grabbing; }
+  .graph .kb { fill:var(--line); opacity:.3; }
+  .graph .cline { stroke:var(--line); }
+  .graph .tick { stroke:var(--line); stroke-dasharray:2 3; }
+  .graph .lbl { fill:var(--dim); font-size:10px; }
+  .graph .ng polygon { cursor:move; stroke:transparent; stroke-width:1.5; }
+  .graph .ng.vib polygon { stroke:var(--ink); stroke-dasharray:3 2; }
+  .graph .ng.sel polygon { stroke:var(--ink); stroke-dasharray:none; }
+  .graph .ng.clash polygon { stroke:var(--bad); stroke-dasharray:none; stroke-width:2; }
+  .graph .ng text { fill:#fff; font-size:9px; pointer-events:none; }
+  .graph .dot { fill:#fff; stroke:#111; stroke-width:1.5; cursor:grab; }
+  .graph .ng:hover .dot, .graph .ng.sel .dot { stroke:var(--accent); stroke-width:2; }
+  .graph-hint { color:var(--dim); font-size:.8rem; margin:.3rem 0 .6rem; }
+  .ctxmenu { position:fixed; z-index:10; background:var(--card); border:1px solid var(--line);
+             border-radius:.5rem; padding:.6rem .7rem; box-shadow:0 6px 20px rgba(0,0,0,.35);
+             display:grid; grid-template-columns:auto auto; gap:.35rem .6rem; align-items:center;
+             font-size:.85rem; }
+  .ctxmenu label { color:var(--dim); }
+  .ctxmenu input, .ctxmenu select { width:7.5rem; }
+  .ctxmenu .row2 { grid-column:1 / -1; display:flex; gap:.4rem; margin-top:.2rem; }
+  details.notes-box > summary { cursor:pointer; color:var(--dim); font-size:.9rem; margin:.4rem 0; }
+  .adv-toggle { display:inline-flex; gap:.4rem; align-items:center; color:var(--dim);
+                font-size:.85rem; margin:.4rem 0; cursor:pointer; }
+  .notes-wrap { overflow-x:auto; }
+  table.notes { border-collapse:collapse; margin:.2rem 0 .6rem; }
+  table.notes th { text-align:left; font-weight:500; color:var(--dim); font-size:.8rem;
+                   padding:.2rem .3rem; white-space:nowrap; }
+  table.notes td { padding:.15rem .3rem; white-space:nowrap; }
+  table.notes .adv { display:none; }
+  table.notes.show-adv .adv { display:table-cell; }
+  table.notes tr.sel td { background:var(--line); }
+  table.notes td.idx { color:var(--dim); font-size:.85rem; text-align:right; }
+  table.notes td.hz { color:var(--dim); font-size:.8rem; }
+  table.notes select { width:5.2rem; }
+  table.notes select.chan { width:9rem; }
+  table.notes input[type=number] { width:4.8rem; }
+  table.notes button { padding:.25rem .5rem; }
   .chime-foot { display:flex; gap:.6rem; align-items:center; flex-wrap:wrap; }
+  .midi { border:1px solid var(--line); border-radius:8px; padding:.4rem .8rem; margin:.8rem 0; }
+  .midi h3 { margin:.4rem 0; font-size:1rem; }
+  .midi input[type=number] { width:6rem; }
+  .midi-report { color:var(--dim); font-size:.85rem; margin:.4rem 0; padding-left:1.2rem; }
 
   /* The colour preview: one drawing, repainted from the four pickers. */
   .padwrap { display:flex; justify-content:center; padding:.4rem 0 .8rem; }
@@ -123,10 +181,16 @@
   </div>
 
   <div id="panel" class="hide">
-    <section>
+    <nav class="tabs" role="tablist" aria-label="Settings">
+      <button type="button" role="tab" data-tab="puck">Puck</button>
+      <button type="button" role="tab" data-tab="waking">Waking</button>
+      <button type="button" role="tab" data-tab="chimes">Chimes</button>
+      <button type="button" role="tab" data-tab="controls">Controls</button>
+      <button type="button" role="tab" data-tab="colors">Colors</button>
+    </nav>
+    <section data-tab="puck">
       <h2>This puck</h2>
-      <p class="why">Refreshed every few seconds while this page is open.</p>
-      <dl class="facts">
+            <dl class="facts">
         <dt>USB mode</dt><dd id="f-mode">...</dd>
         <dt>Controller</dt><dd id="f-controller">...</dd>
         <dt>Console</dt><dd id="f-console">...</dd>
@@ -139,24 +203,18 @@
         <button data-action="bootloader">Update firmware</button>
         <button data-action="factory">Factory reset</button>
       </div>
-      <p class="why" style="margin:.8rem 0 0">Pairing reboots the puck into
-        Bluetooth pairing mode; then hold <strong>Change Grip/Order</strong> on
-        the console. Update firmware restarts into the bootloader: a drive called
-        NICENANO appears, and you copy the new .uf2 onto it. Pairings and settings
-        are kept. Each of these restarts the puck, so this page disconnects
-        afterwards.</p>
+      <p class="why" style="margin:.8rem 0 0">Each of these restarts the puck. To pair,
+        hold <strong>Change Grip/Order</strong> on the console. Update firmware opens a
+        NICENANO drive: copy the .uf2 onto it.</p>
     </section>
 
 
-    <section>
+    <section data-tab="puck">
       <h2>Controller type</h2>
-      <p class="why">What the puck is to a console, kept until you pick
-        another. Applies at the next reboot. On the controller, hold all four
-        back buttons and B for a Pro Controller, B and R1 for one with a
-        mouse, A for a Pro Controller 2, or X for a Joy-Con pair.</p>
+      <p class="why">Applies at the next reboot. Or hold the four back buttons with B,
+        B and R1 (mouse), A (Pro Controller 2) or X (Joy-Con pair).</p>
       <div class="row">
-        <label>Type<div class="hint">Pro Controller 2 adds GL and GR on L4
-          and R4, but has no serial console</div></label>
+        <label>Type<div class="hint">This page cannot connect to a Pro Controller 2</div></label>
         <div class="ctl">
           <select data-key="usb.type">
             <option value="0">Pro Controller</option>
@@ -168,77 +226,83 @@
       </div>
     </section>
 
-    <section>
+    <section data-tab="waking">
       <h2>Waking the console</h2>
-      <p class="why">Hold the QAM button, the three dots between the
-        trackpads, to wake a sleeping Switch. The puck borrows the radio,
-        wakes it, clears the lock screen, and hands the radio straight back.</p>
+      <p class="why">Hold QAM, the three dots, to wake a sleeping Switch.</p>
       <div class="row">
-        <label>Enable waking<div class="hint">Off means the button does nothing</div></label>
+        <label>Enable waking</label>
         <div class="ctl"><input type="checkbox" data-key="wake.enabled"></div>
       </div>
       <div class="row">
-        <label>Clear the lock screen<div class="hint">Off wakes the console but
-          leaves the lock screen up for you</div></label>
+        <label>Clear the lock screen</label>
         <div class="ctl"><input type="checkbox" data-key="wake.unlock"></div>
       </div>
       <div class="row">
-        <label>Play a sound<div class="hint">A short chime on the controller
-          before the puck hands the radio over</div></label>
+        <label>Play a sound</label>
         <div class="ctl"><input type="checkbox" data-key="wake.sound"></div>
       </div>
       <div class="row">
-        <label>Hold time<div class="hint">ms, long enough not to trigger by accident</div></label>
+        <label>Hold time<div class="hint">ms</div></label>
         <div class="ctl" data-slider="wake.hold_ms" data-step="50"></div>
       </div>
       <div class="row">
-        <label>Unlock button<div class="hint">The lock screen wants the SAME button several times</div></label>
-        <div class="ctl">
-          <select data-key="wake.button">
-            <option value="1">B</option>
-            <option value="2">0x0002 (probably A)</option>
-            <option value="4">0x0004 (probably X)</option>
-            <option value="8">0x0008 (probably Y)</option>
-            <option value="256">HOME</option>
-          </select>
-        </div>
-      </div>
-      <div class="row">
-        <label>Presses<div class="hint">Three or four clears it</div></label>
+        <label>Presses<div class="hint">3 or 4 clears it</div></label>
         <div class="ctl" data-slider="wake.presses"></div>
       </div>
       <div class="row">
-        <label>Give up after<div class="hint">Seconds, if the console never answers</div></label>
+        <label>Give up after<div class="hint">Seconds</div></label>
         <div class="ctl" data-slider="wake.give_up_s"></div>
       </div>
     </section>
 
-    <section>
+    <section id="chimes" data-tab="chimes">
       <h2>Chimes</h2>
-      <p class="why">What the controller plays before a wake, and before the
-        puck reboots into another controller type or the dongle from a chord. Each
-        note plays on the right rumble motor unless you pick another haptic.
-        Unlike the other settings, notes only save when
-        you press <strong>Save</strong>. <strong>Preview</strong> plays what is
-        below without saving it, and needs the controller connected.</p>
+      <p class="why">Played before a wake and before switching type. Changes keep
+        only when you press <strong>Save</strong>; <strong>Preview</strong> plays them without saving.</p>
       <div class="row">
-        <label>Volume<div class="hint">Every chime. 100 is the loudest that played clean</div></label>
+        <label>Volume<div class="hint">Every chime</div></label>
         <div class="ctl" data-slider="chime.volume"></div>
       </div>
       <div class="row">
-        <label>Chime on mode switch<div class="hint">Off reboots straight away.
-          The wake chime is switched under Waking the console</div></label>
+        <label>Chime on type switch<div class="hint">The wake chime is under Waking</div></label>
         <div class="ctl"><input type="checkbox" data-key="chime.mode"></div>
       </div>
       <div class="row">
-        <label>Editing<div class="hint">Each chime keeps its own unsaved changes</div></label>
+        <label>Editing</label>
         <div class="ctl"><select id="chime-pick"></select></div>
       </div>
-      <div class="notes" id="chime-notes"></div>
+      <div class="haptics" id="chime-haptics"></div>
+      <div class="graph" id="chime-roll"></div>
+      <p class="graph-hint">Double-click to add a note. Drag a note to move it, or a
+        dot to move that end. Right-click for more. Wheel zooms; drag the background to pan.</p>
+      <details class="notes-box"><summary>Note table</summary>
+      <label class="adv-toggle"><input type="checkbox" id="chime-adv"> Show timing, slides and LFO</label>
+      <div class="notes-wrap"><table class="notes" id="chime-notes"></table></div>
+      </details>
       <div class="chime-foot">
         <button id="chime-add">Add note</button>
         <button id="chime-rest">Add rest</button>
+        <button id="midi-pick">Import MIDI</button>
+        <input type="file" id="midi-file" accept=".mid,.midi,audio/midi" class="hide">
         <span class="status" id="chime-info"></span>
+      </div>
+      <div class="midi hide" id="midi-box">
+        <h3 id="midi-title"></h3>
+        <p class="why">One note at a time per haptic. The mod wheel becomes an LFO.</p>
+        <div id="midi-parts"></div>
+        <div class="row">
+          <label>Start at<div class="hint">Seconds</div></label>
+          <div class="ctl"><input type="number" id="midi-start" min="0" step="0.1" value="0"></div>
+        </div>
+        <div class="row">
+          <label>Speed<div class="hint">% of the tempo</div></label>
+          <div class="ctl"><input type="number" id="midi-speed" min="25" max="400" step="5" value="100"></div>
+        </div>
+        <div class="actions">
+          <button id="midi-use" class="primary">Load into the editor</button>
+          <button id="midi-cancel">Close</button>
+        </div>
+        <ul class="midi-report" id="midi-report"></ul>
       </div>
       <div class="actions">
         <button id="chime-preview">Preview</button>
@@ -248,11 +312,9 @@
       </div>
     </section>
 
-    <section>
+    <section data-tab="waking">
       <h2>Wake timing</h2>
-      <p class="why">Counted in reports, roughly 30&nbsp;ms each. Pressing too
-        early achieves nothing: the console has woken, but the lock screen
-        is not up yet.</p>
+      <p class="why">In reports of about 30&nbsp;ms.</p>
       <div class="row">
         <label>Wait for the lock screen<div class="hint">60 is about 1.8 s</div></label>
         <div class="ctl" data-slider="wake.delay"></div>
@@ -271,14 +333,11 @@
       </div>
     </section>
 
-    <section>
+    <section data-tab="controls">
       <h2>Buttons</h2>
-      <p class="why">The Steam Controller's face buttons are laid out like an
-        Xbox controller's, so its A sits where a Nintendo controller has B.
-        They can follow the labels or the positions.</p>
+      <p class="why">The Steam Controller's A sits where a Nintendo controller has B.</p>
       <div class="row">
-        <label>Face buttons<div class="hint">By position, the bottom button is
-          B and the left one Y, as on a Nintendo controller</div></label>
+        <label>Face buttons</label>
         <div class="ctl">
           <select data-key="face.position">
             <option value="0">By label</option>
@@ -286,11 +345,8 @@
           </select>
         </div>
       </div>
-      <p class="why">The Pro Controller has no back paddles and no QAM button,
-        so each one stands in for a button it does have. By default the upper
-        paddles are L and R, the lower ones click the sticks, and QAM is
-        Capture. As a Pro Controller 2, the upper paddles are its GL and GR
-        instead.</p>
+      <p class="why">What the paddles and QAM press. As a Pro Controller 2, the upper
+        paddles are GL and GR instead.</p>
       <div class="row">
         <label>Back paddle L4<div class="hint">Upper left</div></label>
         <div class="ctl"><select data-key="map.l4" data-targets></select></div>
@@ -308,16 +364,14 @@
         <div class="ctl"><select data-key="map.r5" data-targets></select></div>
       </div>
       <div class="row">
-        <label>QAM<div class="hint">Holding it wakes a sleeping console</div></label>
+        <label>QAM<div class="hint">Holding it also wakes the console</div></label>
         <div class="ctl"><select data-key="map.qam" data-targets></select></div>
       </div>
     </section>
 
-    <section>
+    <section data-tab="colors">
       <h2>Colors</h2>
-      <p class="why">How each type looks on the console's controller screen.
-        The console reads them when the controller connects; the pictures
-        are a likeness.</p>
+      <p class="why">As shown on the console's controller screen.</p>
       <div class="row">
         <label>Controller</label>
         <div class="ctl">
@@ -458,34 +512,31 @@
       </div>
     </section>
 
-    <section>
+    <section data-tab="controls">
       <h2>Trackpad mouse</h2>
-      <p class="why">The right trackpad moves a cursor. It tracks your thumb one
-        to one; gliding only happens after you flick and lift.</p>
+      <p class="why">The right trackpad moves a cursor.</p>
       <div class="row">
         <label>Speed<div class="hint">Lower is faster</div></label>
         <div class="ctl" data-slider="mouse.speed"></div>
       </div>
       <div class="row">
-        <label>Glide<div class="hint">% kept per step after you lift; 0 stops dead</div></label>
+        <label>Glide<div class="hint">% kept after you lift</div></label>
         <div class="ctl" data-slider="mouse.glide"></div>
       </div>
     </section>
 
-    <section>
+    <section data-tab="controls">
       <h2>Rumble and chords</h2>
       <div class="row">
-        <label>Enable rumble<div class="hint">Off silences the controller entirely</div></label>
+        <label>Enable rumble</label>
         <div class="ctl"><input type="checkbox" data-key="rumble.enabled"></div>
       </div>
       <div class="row">
-        <label>Rumble strength<div class="hint">% of what the console asks for</div></label>
+        <label>Rumble strength<div class="hint">% of what the console asks</div></label>
         <div class="ctl" data-slider="rumble.strength"></div>
       </div>
       <div class="row">
-        <label>Chord hold<div class="hint">ms. The four back buttons with A, B,
-          X or Y pick the controller type or the dongle. Steam+Y powers off
-          at once</div></label>
+        <label>Chord hold<div class="hint">ms for a type chord. Steam+Y powers off at once</div></label>
         <div class="ctl" data-slider="chord.hold_ms" data-step="50"></div>
       </div>
     </section>
@@ -511,6 +562,41 @@
     showThemeButton();
   });
   showThemeButton();
+
+  /*
+   * The tabs: each card names its tab in data-tab, and only that tab's cards
+   * show. The last one picked is remembered in this browser. Arrow keys move
+   * between tabs, as a tab list does.
+   */
+  const tabs = [...document.querySelectorAll('.tabs [role="tab"]')];
+  function showTab(name, focus) {
+    if (!tabs.some(t => t.dataset.tab === name)) { name = tabs[0].dataset.tab; }
+    for (const t of tabs) {
+      const on = t.dataset.tab === name;
+      t.setAttribute('aria-selected', on);
+      t.tabIndex = on ? 0 : -1;
+      if (on && focus) { t.focus(); }
+    }
+    document.querySelectorAll('#panel > section').forEach(s =>
+      s.classList.toggle('off', s.dataset.tab !== name));
+    try { localStorage.setItem('tab', name); } catch (e) {}
+    /* The chime timeline sizes itself to its card, which was hidden. */
+    if (name === 'chimes') { drawRoll(); }
+  }
+  for (const t of tabs) {
+    t.addEventListener('click', () => showTab(t.dataset.tab));
+    t.addEventListener('keydown', e => {
+      const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+      if (!step) { return; }
+      const i = (tabs.indexOf(t) + step + tabs.length) % tabs.length;
+      showTab(tabs[i].dataset.tab, true);
+      e.preventDefault();
+    });
+  }
+  let savedTab = null;
+  try { savedTab = localStorage.getItem('tab'); } catch (e) {}
+  showTab(savedTab);
+
   const statusEl = $('#status');
   let port = null, writer = null, buf = '', waiters = [];
   let limits = {}, targets = [], poll = null, busy = false;
@@ -733,7 +819,7 @@
   const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
   const CHIME_LABELS = {
     wake: 'Wake', dongle: 'To Steam dongle', pro: 'To Pro Controller',
-    mouse: 'To Pro Controller + mouse',
+    mouse: 'To Pro Controller + mouse', pro2: 'To Pro Controller 2', pair: 'To Joy-Con pair',
   };
   const CHANNEL_LABELS = {
     0: 'Left trackpad', 1: 'Right trackpad', 3: 'Left rumble', 4: 'Right rumble',
@@ -750,7 +836,20 @@
   const hzMidi = hz => Math.round(69 + 12 * Math.log2(hz / 440));
   const noteName = m => NOTE_NAMES[m % 12] + (Math.floor(m / 12) - 1);
   const noteHz = n => n.midi === null ? 0 : midiHz(n.midi);
-  const copyNotes = list => list.map(n => ({ midi: n.midi, ms: n.ms, ch: n.ch }));
+  const copyNotes = list => list.map(n => ({ ...n }));
+  /* A plain note, or a rest with midi null: every field a note has. */
+  const newNote = (midi, ms, ch) => ({ midi, ms, ch, wait: ms, lfo: 0, depth: 0,
+                                       vib: 0, to: null, str: 0 });
+  /* From the first note to the end of the last to stop: a note sounds for ms,
+     and the next starts wait ms after it does. */
+  function chimeLength(list) {
+    let start = 0, end = 0;
+    for (const n of list) {
+      end = Math.max(end, start + (+n.ms || 0));
+      start += +n.wait || 0;
+    }
+    return Math.max(end, start);
+  }
   const chimeLabel = name => CHIME_LABELS[name] || name;
   const cur = () => chimes[chimeCur];
   const isDirty = c => JSON.stringify(c.edit) !== JSON.stringify(c.saved);
@@ -759,16 +858,20 @@
     chimeLim = {
       maxNotes: +r.max_notes, hzMin: +r.hz_min, hzMax: +r.hz_max,
       msMin: +r.ms_min, msMax: +r.ms_max, restMin: +r.rest_ms_min,
-      totalMax: +r.total_ms_max,
+      totalMax: +r.total_ms_max, lfoMax: +r.lfo_max, depthMax: +r.depth_max,
+      vibMax: +r.vibrate_max || 0,
+      strMin: +r.strength_min || 0, strMax: +r.strength_max || 0,
       channels: (r.channels || '').split(',').filter(Boolean).map(Number),
     };
     const saved = r.note.map(line => {
-      const [hz, ms, ch] = line.split(',').map(Number);
+      const [hz, ms, ch, wait, lfo, depth, vib, to, str] = line.split(',').map(Number);
       return { midi: hz ? hzMidi(hz) : null, ms,
-               ch: hz && !isNaN(ch) ? ch : defaultChannel() };
+               ch: hz && !isNaN(ch) ? ch : defaultChannel(),
+               wait: isNaN(wait) ? ms : wait, lfo: lfo || 0, depth: depth || 0,
+               vib: hz && vib || 0, to: hz && to ? hzMidi(to) : null, str: hz && str || 0 };
     });
     chimes[name] = { saved, edit: copyNotes(saved) };
-    if (name === chimeCur) { renderChime(); }
+    if (name === chimeCur) { showChime(); }
   }
 
   async function loadChimes() {
@@ -785,41 +888,84 @@
     }
 
     const pick = $('#chime-pick');
-    pick.innerHTML = '';
-    for (const name of names) {
-      const o = document.createElement('option');
-      o.value = name;
-      o.textContent = chimeLabel(name);
-      pick.appendChild(o);
-    }
+    pick.replaceChildren(...selectOf(names.map(n => [n, chimeLabel(n)])).options);
     if (!names.includes(chimeCur)) { chimeCur = names[0]; }
     pick.value = chimeCur;
-    renderChime();
+    showChime();
   }
 
-  const chimeArgs = () => cur().edit.map(n => noteHz(n) + ':' + n.ms + ':' + n.ch).join(' ');
+  /* A note as $chime takes it, leaving out the fields older firmware lacks. */
+  const noteArg = n => n.midi === null
+    ? '0:' + n.ms + ':' + n.ch + ':' + n.ms
+    : [noteHz(n), n.ms, n.ch, n.wait, n.lfo, n.depth]
+        .concat(chimeLim.vibMax ? [n.vib] : [])
+        .concat(chimeLim.strMax ? [n.to === null ? 0 : midiHz(n.to), n.str] : [])
+        .join(':');
+  const chimeArgs = () => cur().edit.map(noteArg).join(' ');
+
+  /* A note's vibration is a low buzz on the rumble it is not on, as the
+     firmware plays it. */
+  const VIB_LABELS = ['Off', 'Smooth', 'Rough'];
+  const vibHaptic = ch => ch === 3 ? 4 : 3;
 
   function chimeInfo() {
     const list = cur().edit;
-    const total = list.reduce((t, n) => t + (+n.ms || 0), 0);
+    const total = chimeLength(list);
     const info = $('#chime-info');
+    const clash = [...clashes(starts(list))].map(n => list.indexOf(n) + 1)
+      .sort((a, b) => a - b);
+    /* The puck refuses these, so say so before Save does. */
+    const slideLfo = list.findIndex(n => n.midi !== null && n.to !== null && n.lfo && n.depth);
+    const bad = total > chimeLim.totalMax || slideLfo >= 0;
     info.textContent = list.length + ' of ' + chimeLim.maxNotes + ' notes · ' +
       (total / 1000).toFixed(2) + ' s' +
       (total > chimeLim.totalMax
         ? ' · over the ' + (chimeLim.totalMax / 1000) + ' s limit' : '') +
+      (slideLfo >= 0 ? ' · note ' + (slideLfo + 1) + ' slides and has an LFO, which a slide cannot' : '') +
+      (clash.length ? ' · notes ' + clash.join(', ') +
+        ' share a haptic at once, so one cuts another off' : '') +
       (isDirty(cur()) ? ' · not saved' : '');
-    info.className = 'status ' + (total > chimeLim.totalMax ? 'bad' : '');
+    info.className = 'status ' + (bad ? 'bad' : '');
 
     /* Mark every chime with unsaved edits in the picker, so changes left on
-       another chime are not forgotten. */
-    for (const o of $('#chime-pick').options) {
-      const c = chimes[o.value];
-      o.textContent = chimeLabel(o.value) + (c && isDirty(c) ? ' (not saved)' : '');
+       another chime are not forgotten. Not mid-drag: it settles on release. */
+    if (!drag) {
+      for (const o of $('#chime-pick').options) {
+        const c = chimes[o.value];
+        o.textContent = chimeLabel(o.value) + (c && isDirty(c) ? ' (not saved)' : '');
+      }
     }
 
     const full = list.length >= chimeLim.maxNotes;
     $('#chime-add').disabled = full;
     $('#chime-rest').disabled = full;
+    drawRoll();
+  }
+
+  /* On a chime newly in the editor, show the timing and LFO columns if it
+     uses them. After that they stay as the checkbox says. */
+  function showChime() {
+    $('#chime-adv').checked = usesAdv(cur().edit);
+    chimeSel = -1;
+    graphSel = null;
+    resetView();
+    drawHaptics();
+    renderChime();
+  }
+  $('#chime-adv').onchange = () =>
+    $('#chime-notes').classList.toggle('show-adv', $('#chime-adv').checked);
+
+  /* A <select> of [value, text] pairs. */
+  function selectOf(options, value) {
+    const s = document.createElement('select');
+    for (const [v, t] of options) {
+      const o = document.createElement('option');
+      o.value = v;
+      o.textContent = t;
+      s.appendChild(o);
+    }
+    if (value !== undefined) { s.value = value; }
+    return s;
   }
 
   function chimeButton(text, title, disabled, onclick) {
@@ -831,39 +977,652 @@
     return b;
   }
 
+  /* Whether a chime sets any note apart from the simple case, so the timing
+     and LFO columns show without being asked for. */
+  const usesAdv = list => list.some(n => n.midi !== null &&
+    (n.wait !== n.ms || n.lfo || n.to !== null || n.str));
+  let chimeSel = -1;	/* the note picked in the timeline or the table */
+
+  function selectNote(i) {
+    chimeSel = i;
+    graphSel = (cur() && cur().edit[i]) || null;
+    document.querySelectorAll('#chime-notes tr[data-i]').forEach(tr =>
+      tr.classList.toggle('sel', +tr.dataset.i === i));
+    drawRoll();
+  }
+
+  /*
+   * THE GRAPH: the whole tune on one pitch-by-time grid. Each note is a bar from
+   * its start for its length, at its pitch, in its haptic's color; a slide runs
+   * from its pitch to the one it slides to, which on a pitch scale is a straight
+   * line, the way the controller sweeps.
+   *
+   * The puck stores notes in order, each with the wait to the next. The graph
+   * works in start times instead: an edit takes the notes' starts, changes them,
+   * and resequence() turns them back into order and waits, adding rests where a
+   * gap is longer than one wait can be.
+   */
+  const HAPTIC_COLORS = { 4: '#5b8def', 3: '#e0a040', 1: '#4cc47c', 0: '#c678dd' };
+  const hapticColor = h => HAPTIC_COLORS[h] || '#888';
+  const PLOT_H = 420, GUTTER = 34, AXIS = 16, SNAP = 10, MIN_ROWS = 12;
+  let graphSel = null;		/* the selected note object */
+  let newHaptic = null;		/* the haptic a double-click adds on */
+  /* What is in view: t0 and span in ms, top the pitch at the top edge and rows
+     how many fit. Zooming changes span and rows together, so a row's height
+     follows. */
+  let view = { t0: 0, span: 1000, top: 84, rows: 36 };
+  let drag = null;
+  let lastEmptyClick = null;
+  const undo = {};		/* chime name -> snapshots, newest last */
+
+  const restNote = ms => newNote(null, ms, defaultChannel());
+  const pitchRange = () => {
+    let lo = 0, hi = 127;
+    while (midiHz(lo) < chimeLim.hzMin) { lo++; }
+    while (midiHz(hi) > chimeLim.hzMax) { hi--; }
+    return { lo, hi };
+  };
+
+  function starts(list) {
+    const out = [];
+    let t = 0;
+    for (const n of list) {
+      if (n.midi !== null) { out.push({ n, s: t }); }
+      t += +n.wait || 0;
+    }
+    return out;
+  }
+
+  function resequence(items) {
+    const lim = chimeLim, out = [];
+    const rests = gap => {
+      while (gap > 0) {
+        const r = Math.min(gap, lim.msMax);
+        const ms = (gap - r > 0 && gap - r < lim.restMin) ? r - lim.restMin : r;
+        out.push(restNote(ms));
+        gap -= ms;
+      }
+    };
+    items.sort((a, b) => a.s - b.s);
+    if (items.length && items[0].s >= lim.restMin) { rests(items[0].s); }
+    items.forEach((it, i) => {
+      const n = it.n;
+      if (i === items.length - 1) { n.wait = n.ms; out.push(n); return; }
+      let gap = items[i + 1].s - it.s;
+      n.wait = Math.min(gap, lim.msMax);
+      gap -= n.wait;
+      if (gap > 0 && gap < lim.restMin) { n.wait -= lim.restMin - gap; gap = lim.restMin; }
+      out.push(n);
+      rests(gap);
+    });
+    return out;
+  }
+
+  /* Put a changed set of starts back into the chime being edited. */
+  function commit(items) {
+    const list = cur().edit;
+    list.splice(0, list.length, ...resequence(items));
+  }
+
+  function pushUndo() {
+    const u = undo[chimeCur] = undo[chimeCur] || [];
+    u.push(copyNotes(cur().edit));
+    if (u.length > 50) { u.shift(); }
+  }
+
+  /* Notes that share a haptic while both sound, a vibration's buzz included:
+     one of each pair gets cut off. */
+  function clashes(items) {
+    const spans = [];
+    for (const { n, s } of items) {
+      spans.push({ n, h: n.ch, s, e: s + n.ms });
+      if (n.vib) { spans.push({ n, h: vibHaptic(n.ch), s, e: s + n.ms }); }
+    }
+    const bad = new Set();
+    spans.forEach((a, i) => spans.slice(i + 1).forEach(b => {
+      if (a.n !== b.n && a.h === b.h && a.s < b.e && b.s < a.e) { bad.add(a.n); bad.add(b.n); }
+    }));
+    return bad;
+  }
+
+  /* Fitted to the notes: their whole length, and their pitches with room
+     around them, two octaves at least. */
+  function resetView() {
+    const { lo, hi } = pitchRange();
+    const ms = cur().edit.filter(n => n.midi !== null).flatMap(n => [n.midi, n.to === null ? n.midi : n.to]);
+    const low = ms.length ? Math.min(...ms) : 69, high = ms.length ? Math.max(...ms) : 69;
+    const rows = Math.min(hi - lo + 1, Math.max(24, high - low + 9));
+    view = { t0: 0, span: Math.max(1000, Math.round(chimeLength(cur().edit) * 1.15)),
+             top: 0, rows };
+    view.top = clampTop(Math.ceil((high + low) / 2 + rows / 2));
+  }
+  /* Keep the pitch window inside the haptics' range. */
+  function clampTop(top) {
+    const { lo, hi } = pitchRange();
+    return Math.max(lo - 1 + view.rows, Math.min(hi, top));
+  }
+
+  function graphSvg() {
+    let svg = $('#chime-roll svg');
+    if (!svg) {
+      svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.setAttribute('tabindex', '0');
+      svg.setAttribute('aria-label', 'The chime: pitch up, time across');
+      $('#chime-roll').appendChild(svg);
+      svg.addEventListener('pointerdown', graphDown);
+      svg.addEventListener('wheel', graphWheel, { passive: false });
+      svg.addEventListener('keydown', graphKey);
+      svg.addEventListener('contextmenu', graphMenu);
+    }
+    return svg;
+  }
+
+  function geometry(svg) {
+    const { lo, hi } = pitchRange();
+    const W = Math.max(400, Math.round(svg.getBoundingClientRect().width || 800));
+    const H = PLOT_H + AXIS;
+    const row = PLOT_H / view.rows;
+    const x = t => GUTTER + (t - view.t0) / view.span * (W - GUTTER - 6);
+    const tAt = px => view.t0 + (px - GUTTER) / (W - GUTTER - 6) * view.span;
+    const y = m => (view.top - m) * row;	/* the top of a pitch's row */
+    const pAt = py => view.top - py / row;	/* the pitch at a height, unrounded */
+    const mAt = py => Math.max(lo, Math.min(hi, Math.ceil(pAt(py))));
+    return { lo, hi, W, H, row, x, tAt, y, pAt, mAt };
+  }
+
+  /* Pointer moves come faster than frames: draw once per frame. */
+  let rollQueued = false;
+  function drawRoll() {
+    if (rollQueued) { return; }
+    rollQueued = true;
+    requestAnimationFrame(() => { rollQueued = false; drawRollNow(); });
+  }
+  function drawRollNow() {
+    if (!chimeLim || !cur()) { return; }
+    const svg = graphSvg();
+    const g = geometry(svg);
+    const ns = 'http://www.w3.org/2000/svg';
+    const el = (tag, attrs, parent) => {
+      const e = document.createElementNS(ns, tag);
+      for (const k in attrs) { e.setAttribute(k, attrs[k]); }
+      (parent || svg).appendChild(e);
+      return e;
+    };
+    svg.setAttribute('viewBox', '0 0 ' + g.W + ' ' + g.H);
+    svg.setAttribute('height', g.H);
+    svg.innerHTML = '';
+
+    /* Black-key rows shaded, a line at every C, and names at the C's, or at
+       every row once zoomed in far enough to read them. */
+    const ROW = g.row;
+    const first = Math.max(g.lo, Math.floor(view.top - view.rows));
+    const last = Math.min(g.hi, Math.ceil(view.top));
+    for (let m = first; m <= last; m++) {
+      const top = Math.max(0, g.y(m)), bottom = Math.min(PLOT_H, g.y(m) + ROW);
+      if (bottom <= top) { continue; }
+      if ([1, 3, 6, 8, 10].includes(m % 12)) {
+        el('rect', { class: 'kb', x: GUTTER, y: top, width: g.W - GUTTER, height: bottom - top });
+      }
+      if (m % 12 === 0 && g.y(m) + ROW <= PLOT_H) {
+        el('line', { class: 'cline', x1: GUTTER, x2: g.W, y1: g.y(m) + ROW, y2: g.y(m) + ROW });
+      }
+      if ((m % 12 === 0 || ROW >= 12) && g.y(m) >= 0 && g.y(m) + ROW <= PLOT_H) {
+        el('text', { class: 'lbl', x: 2, y: g.y(m) + Math.min(ROW, ROW / 2 + 4) }).textContent = noteName(m);
+      }
+    }
+    /* Time along the bottom, about eight ticks across whatever is in view. */
+    const step = [10, 20, 50, 100, 200, 250, 500, 1000, 2000].find(s => view.span / s <= 9) || 5000;
+    for (let t = Math.ceil(view.t0 / step) * step; t <= view.t0 + view.span; t += step) {
+      el('line', { class: 'tick', x1: g.x(t), x2: g.x(t), y1: 0, y2: g.H - AXIS });
+      el('text', { class: 'lbl', x: g.x(t), y: g.H - 4, 'text-anchor': 'middle' })
+        .textContent = (t / 1000) + ' s';
+    }
+
+    const items = starts(cur().edit);
+    const bad = clashes(items);
+    const clip = el('clipPath', { id: 'graph-clip' }, el('defs', {}));
+    el('rect', { x: GUTTER, y: 0, width: g.W - GUTTER, height: g.H - AXIS }, clip);
+    const notes = el('g', { 'clip-path': 'url(#graph-clip)' });
+    const twins = {};	/* the same note on several haptics, nudged apart to show each */
+    for (const { n, s } of items) {
+      const i = cur().edit.indexOf(n);
+      const key = [s, n.ms, n.midi, n.to].join('/');
+      const nudge = (twins[key] = (twins[key] === undefined ? 0 : twins[key] + 3));
+      const x0 = g.x(s), x1 = Math.max(x0 + 3, g.x(s + n.ms));
+      const ya = g.y(n.midi) + nudge, yb = g.y(n.to === null ? n.midi : n.to) + nudge;
+      const grp = el('g', { class: 'ng' + (n === graphSel ? ' sel' : '') +
+                                   (bad.has(n) ? ' clash' : '') + (n.vib ? ' vib' : ''),
+                            'data-i': i }, notes);
+      el('polygon', { points: [x0, ya, x1, yb, x1, yb + ROW, x0, ya + ROW].join(' '),
+                      fill: hapticColor(n.ch), 'data-grab': 'move' }, grp);
+      if (x1 - x0 > 40) {
+        el('text', { x: x0 + 8, y: ya + ROW / 2 + 3 }, grp).textContent =
+          noteName(n.midi) + (n.to !== null ? '→' + noteName(n.to) : '');
+      }
+      /* A dot at each end. Too short a bar keeps only the end's, so there is
+         still bar to grab and move. */
+      if (x1 - x0 >= 16) {
+        el('circle', { class: 'dot', cx: x0, cy: ya + ROW / 2, r: 4.5, 'data-grab': 'start' }, grp);
+      }
+      el('circle', { class: 'dot', cx: x1, cy: yb + ROW / 2, r: 4.5, 'data-grab': 'end' }, grp);
+      el('title', {}, grp).textContent = (i + 1) + '. ' + noteName(n.midi) +
+        (n.to !== null ? ' to ' + noteName(n.to) : '') + ', ' + n.ms + ' ms, ' +
+        channelLabel(n.ch).toLowerCase() + (n.str ? ', ' + (n.str > 0 ? '+' : '') + n.str + ' dB' : '') +
+        (n.lfo && n.depth ? ', LFO ' + n.lfo + ' Hz' : '') +
+        (n.vib ? ', vibrates ' + VIB_LABELS[n.vib].toLowerCase() : '') +
+        (bad.has(n) ? '. Shares its haptic with another note at the same time' : '');
+    }
+  }
+  window.addEventListener('resize', () => { if (chimeLim && cur()) { drawRoll(); } });
+
+  /* The haptic buttons: the colors' key, and which haptic a new note uses. */
+  function drawHaptics() {
+    const box = $('#chime-haptics');
+    if (newHaptic === null || !chimeLim.channels.includes(newHaptic)) { newHaptic = defaultChannel(); }
+    const live = box.querySelector('.live input');
+    const wasLive = live ? live.checked : true;
+    box.innerHTML = '';
+    for (const h of chimeLim.channels) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.setAttribute('aria-pressed', h === newHaptic);
+      b.title = 'New notes play on the ' + channelLabel(h).toLowerCase();
+      b.innerHTML = '<span class="sw" style="background:' + hapticColor(h) + '"></span>' +
+                    channelLabel(h);
+      b.onclick = () => { newHaptic = h; drawHaptics(); };
+      box.appendChild(b);
+    }
+    const lab = document.createElement('label');
+    lab.className = 'live';
+    lab.title = 'Plays a note on the controller as you drag it';
+    lab.innerHTML = '<input type="checkbox"' + (wasLive ? ' checked' : '') + '> Play while dragging';
+    box.appendChild(lab);
+  }
+
+  /*
+   * Hearing a note while it is dragged: each new pitch goes to the controller as
+   * a short test. One at a time, since the puck plays one chime at once; a
+   * pitch that arrives while one is out replaces any waiting, so a fast drag
+   * plays where it is rather than every row it crossed.
+   */
+  let auditionOut = false, auditionNext = null;
+  function audition(n) {
+    const live = $('#chime-haptics .live input');
+    if (!writer || !live || !live.checked) { return; }
+    if (auditionOut) { auditionNext = n; return; }
+    auditionOut = true;
+    const ms = Math.min(n.ms, 250);
+    const args = noteArg({ ...n, ms, wait: ms, lfo: 0, depth: 0, vib: 0 });
+    send('chime ' + chimeCur + ' test ' + args).catch(() => {}).finally(() => {
+      auditionOut = false;
+      if (auditionNext) { const next = auditionNext; auditionNext = null; audition(next); }
+    });
+  }
+
+  const snapT = (t, e) => e.altKey ? Math.round(t) : Math.round(t / SNAP) * SNAP;
+
+  function graphDown(e) {
+    closeMenu();
+    if (e.button !== 0) { return; }
+    const svg = graphSvg();
+    svg.focus();
+    const g = geometry(svg);
+    const rect = svg.getBoundingClientRect();
+    const scale = g.W / rect.width;
+    const part = e.target.dataset.grab;
+    const grp = e.target.closest('.ng');
+    if (!grp || !part) {
+      /* The background: dragging pans, and a click without a drag is handled
+         when the button comes up, in backgroundClick(). */
+      drag = { part: 'pan', scale, x0: e.clientX, y0: e.clientY, t0: view.t0, top: view.top,
+               msPerPx: view.span / (g.W - GUTTER - 6), row: g.row, moved: false, down: e };
+      svg.classList.add('panning');
+      svg.setPointerCapture(e.pointerId);
+      svg.addEventListener('pointermove', graphMove);
+      svg.addEventListener('pointerup', graphUp, { once: true });
+      e.preventDefault();
+      return;
+    }
+    lastEmptyClick = null;
+    const items = starts(cur().edit);
+    const n = cur().edit[+grp.dataset.i];
+    const it = items.find(it => it.n === n);
+    graphSel = n;
+    chimeSel = cur().edit.indexOf(n);
+    pushUndo();
+    drag = { part, n, it, items, scale, x0: e.clientX, y0: e.clientY,
+             s: it.s, midi: n.midi, ms: n.ms, to: n.to, lfo: n.lfo, depth: n.depth, moved: false,
+             heard: n.midi + '/' + n.to, msPerPx: view.span / (g.W - GUTTER - 6), row: g.row };
+    svg.setPointerCapture(e.pointerId);
+    svg.addEventListener('pointermove', graphMove);
+    svg.addEventListener('pointerup', graphUp, { once: true });
+    audition(n);
+    drawRoll();
+    e.preventDefault();
+  }
+
+  function graphMove(e) {
+    if (!drag) { return; }
+    const { lo, hi } = pitchRange();
+    const d = drag, n = d.n;
+    if (d.part === 'pan') {
+      if (!d.moved && Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < 4) { return; }
+      d.moved = true;
+      view.t0 = Math.max(0, d.t0 - (e.clientX - d.x0) * d.scale * d.msPerPx);
+      view.top = clampTop(d.top + (e.clientY - d.y0) * d.scale / d.row);
+      drawRoll();
+      return;
+    }
+    const dt = (e.clientX - d.x0) * d.scale * d.msPerPx;
+    const dm = -Math.round((e.clientY - d.y0) * d.scale / d.row);
+    const clampM = m => Math.max(lo, Math.min(hi, m));
+    if (d.part === 'move') {
+      d.it.s = Math.max(0, snapT(d.s + dt, e));
+      const m = clampM(d.midi + dm), shift = m - d.midi;
+      n.midi = m;
+      if (d.to !== null) { n.to = clampM(d.to + shift); }
+    } else {
+      /* An end's pitch moves only once the drag is most of a row up or down,
+         so dragging sideways to change the time does not tilt the note. */
+      const rows = (e.clientY - d.y0) * d.scale / d.row;
+      const em = Math.abs(rows) < 0.8 ? 0 : -Math.round(rows);
+      const endPitch = d.to === null ? d.midi : d.to;
+      if (d.part === 'start') {
+        /* The start moves; the end stays where it is, in time and pitch. */
+        const end = d.s + d.ms;
+        const s = Math.min(end - chimeLim.msMin,
+                           Math.max(0, end - chimeLim.msMax, snapT(d.s + dt, e)));
+        d.it.s = s;
+        n.ms = end - s;
+        n.midi = clampM(d.midi + em);
+        n.to = endPitch === n.midi ? null : endPitch;
+      } else {
+        n.ms = Math.max(chimeLim.msMin, Math.min(chimeLim.msMax, snapT(d.ms + dt, e)));
+        const to = clampM(endPitch + em);
+        n.to = to === n.midi ? null : to;
+      }
+      /* A slide has no LFO: set it aside while there is one, back when flat. */
+      n.lfo = n.to === null ? d.lfo : 0;
+      n.depth = n.to === null ? d.depth : 0;
+    }
+    d.moved = true;
+    commit(d.items);
+    chimeSel = cur().edit.indexOf(n);
+    if (n.midi + '/' + n.to !== d.heard) {
+      d.heard = n.midi + '/' + n.to;
+      audition(n);
+    }
+    chimeInfo();
+  }
+
+  function graphUp() {
+    const svg = graphSvg();
+    svg.removeEventListener('pointermove', graphMove);
+    svg.classList.remove('panning');
+    const d = drag;
+    drag = null;
+    if (d && d.part === 'pan') {
+      if (!d.moved) { backgroundClick(d.down); }
+      return;
+    }
+    if (d && !d.moved) { undo[chimeCur].pop(); }
+    renderChime();
+  }
+
+  /* A click on the background deselects; two close together add a note. */
+  function backgroundClick(e) {
+    const last = lastEmptyClick;
+    lastEmptyClick = { t: e.timeStamp, x: e.clientX, y: e.clientY };
+    if (last && e.timeStamp - last.t < 400 &&
+        Math.abs(e.clientX - last.x) < 6 && Math.abs(e.clientY - last.y) < 6) {
+      lastEmptyClick = null;
+      graphAdd(e);
+      return;
+    }
+    graphSel = null;
+    chimeSel = -1;
+    drawRoll();
+  }
+
+  function graphAdd(e) {
+    const svg = graphSvg();
+    const g = geometry(svg);
+    const rect = svg.getBoundingClientRect();
+    const px = (e.clientX - rect.left) * g.W / rect.width;
+    const py = (e.clientY - rect.top) * g.W / rect.width;
+    if (px < GUTTER || py > g.H - AXIS) { return; }
+    const items = starts(cur().edit);
+    const n = newNote(g.mAt(py), 200, newHaptic);
+    items.push({ n, s: Math.max(0, snapT(g.tAt(px), e)) });
+    const next = resequence(items.map(it => ({ ...it })));
+    if (next.length > chimeLim.maxNotes) {
+      setStatus('A chime holds ' + chimeLim.maxNotes + ' notes and rests', 'bad');
+      return;
+    }
+    pushUndo();
+    commit(items);
+    graphSel = n;
+    chimeSel = cur().edit.indexOf(n);
+    audition(n);
+    renderChime();
+  }
+
+  function graphWheel(e) {
+    e.preventDefault();
+    const svg = graphSvg();
+    const g = geometry(svg);
+    const rect = svg.getBoundingClientRect();
+    const k = e.deltaY > 0 ? 1.2 : 1 / 1.2;
+    const px = (e.clientX - rect.left) * g.W / rect.width;
+    const py = (e.clientY - rect.top) * g.W / rect.width;
+    const at = g.tAt(px), pitch = g.pAt(py);
+    const span = Math.max(100, Math.min(10000, view.span * k));
+    const rows = Math.max(MIN_ROWS, Math.min(g.hi - g.lo + 1, view.rows * k));
+    view.t0 = Math.max(0, at - (at - view.t0) * span / view.span);
+    view.top = pitch + (view.top - pitch) * rows / view.rows;
+    view.span = span;
+    view.rows = rows;
+    view.top = clampTop(view.top);
+    drawRoll();
+  }
+
+  function graphKey(e) {
+    const n = graphSel;
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+      const u = undo[chimeCur];
+      if (u && u.length) {
+        cur().edit = u.pop();
+        graphSel = null;
+        chimeSel = -1;
+        renderChime();
+      }
+      e.preventDefault();
+      return;
+    }
+    if (e.key === ' ') { $('#chime-preview').click(); e.preventDefault(); return; }
+    if (e.key === 'Escape') { closeMenu(); graphSel = null; chimeSel = -1; drawRoll(); return; }
+    if (!n) { return; }
+    const items = starts(cur().edit);
+    const it = items.find(it => it.n === n);
+    const { lo, hi } = pitchRange();
+    if (e.key === 'Delete' || e.key === 'Backspace') {
+      if (items.length < 2) { return; }
+      closeMenu();
+      pushUndo();
+      commit(items.filter(x => x !== it));
+      graphSel = null;
+      chimeSel = -1;
+      renderChime();
+      e.preventDefault();
+      return;
+    }
+    const dm = { ArrowUp: 1, ArrowDown: -1 }[e.key] || 0;
+    const dt = ({ ArrowRight: 1, ArrowLeft: -1 }[e.key] || 0) * (e.shiftKey ? 100 : SNAP);
+    if (!dm && !dt) { return; }
+    pushUndo();
+    if (dm && n.midi + dm >= lo && n.midi + dm <= hi &&
+        (n.to === null || (n.to + dm >= lo && n.to + dm <= hi))) {
+      n.midi += dm;
+      if (n.to !== null) { n.to += dm; }
+      audition(n);
+    }
+    it.s = Math.max(0, it.s + dt);
+    commit(items);
+    chimeSel = cur().edit.indexOf(n);
+    renderChime();
+    graphSvg().focus();
+    e.preventDefault();
+  }
+
+  /* Right-click: what a drag cannot show, for one note. */
+  function closeMenu() {
+    const m = $('.ctxmenu');
+    if (m) { m.remove(); }
+  }
+  document.addEventListener('pointerdown', e => {
+    if (!e.target.closest('.ctxmenu')) { closeMenu(); }
+  });
+
+  function graphMenu(e) {
+    const grp = e.target.closest('.ng');
+    e.preventDefault();
+    closeMenu();
+    if (!grp) { return; }
+    const n = cur().edit[+grp.dataset.i];
+    graphSel = n;
+    chimeSel = +grp.dataset.i;
+    drawRoll();
+
+    const menu = document.createElement('div');
+    menu.className = 'ctxmenu';
+    const field = (label, ctl) => {
+      const l = document.createElement('label');
+      l.textContent = label;
+      menu.append(l, ctl);
+    };
+    const change = (ctl, apply) => {
+      ctl.onchange = () => { pushUndo(); apply(); renderChime(); };
+    };
+    const number = (value, min, max, step) => {
+      const f = document.createElement('input');
+      Object.assign(f, { type: 'number', value, min, max, step });
+      return f;
+    };
+
+    const hap = selectOf(chimeLim.channels.map(h => [h, channelLabel(h)]), n.ch);
+    change(hap, () => { n.ch = +hap.value; });
+    field('Haptic', hap);
+    if (chimeLim.vibMax) {
+      const vib = selectOf(VIB_LABELS.slice(0, chimeLim.vibMax + 1).map((t, v) => [v, t]), n.vib);
+      change(vib, () => { n.vib = +vib.value; });
+      field('Vibrate', vib);
+    }
+    if (chimeLim.strMax) {
+      const str = number(n.str, chimeLim.strMin, chimeLim.strMax, 1);
+      change(str, () => { n.str = Math.max(chimeLim.strMin, Math.min(chimeLim.strMax, +str.value)); });
+      field('Strength, dB', str);
+    }
+    if (chimeLim.lfoMax) {
+      const lfo = number(n.lfo, 0, chimeLim.lfoMax, 1);
+      change(lfo, () => { n.lfo = +lfo.value; });
+      field('LFO, Hz', lfo);
+      const depth = number(n.depth, 0, chimeLim.depthMax, 5);
+      change(depth, () => { n.depth = +depth.value; });
+      field('LFO depth', depth);
+    }
+    const row = document.createElement('div');
+    row.className = 'row2';
+    if (n.to !== null) {
+      row.appendChild(chimeButton('No slide', 'Hold one pitch', false, () => {
+        pushUndo(); n.to = null; closeMenu(); renderChime();
+      }));
+    }
+    row.appendChild(chimeButton('Delete', 'Remove this note', cur().edit.filter(x => x.midi !== null).length < 2, () => {
+      pushUndo();
+      commit(starts(cur().edit).filter(it => it.n !== n));
+      graphSel = null;
+      chimeSel = -1;
+      closeMenu();
+      renderChime();
+    }));
+    menu.appendChild(row);
+    document.body.appendChild(menu);
+    const r = menu.getBoundingClientRect();
+    menu.style.left = Math.min(e.clientX, innerWidth - r.width - 8) + 'px';
+    menu.style.top = Math.min(e.clientY, innerHeight - r.height - 8) + 'px';
+  }
+
   function renderChime() {
     if (!chimeLim || !cur()) { return; }
     const list = cur().edit;
-    const box = $('#chime-notes');
-    const playable = [];
-    for (let m = 0; m < 128; m++) {
-      const hz = midiHz(m);
-      if (hz >= chimeLim.hzMin && hz <= chimeLim.hzMax) { playable.push(m); }
-    }
+    const table = $('#chime-notes');
+    /* Every row's pitch pickers are copies of one. */
+    const { lo, hi } = pitchRange();
+    const pitches = [];
+    for (let m = lo; m <= hi; m++) { pitches.push([m, noteName(m)]); }
+    const pitchSel = selectOf(pitches);
+    const slideSel = selectOf([['', 'None'], ...pitches]);
+    if (chimeSel >= list.length) { chimeSel = -1; }
+    table.classList.toggle('show-adv', $('#chime-adv').checked);
 
-    box.innerHTML = '';
+    const tip = {
+      ms: 'How long it sounds',
+      wait: 'When the next note starts, counted from the start of this one. ' +
+            '0 starts them together, a chord on different haptics',
+      lfo: 'Pulses the note. A few Hz wobbles it; 100 Hz and up adds pitches ' +
+           'around it. 0 is a plain tone',
+      depth: 'How strong the LFO is, 0 to ' + chimeLim.depthMax,
+      vib: 'A low buzz on the other rumble for as long as the note sounds. ' +
+           'Rough pulses it, more like a motor',
+      to: 'Slides from the note to this one over its length, quickly near the ' +
+          'top. A slide has no LFO',
+      str: 'Louder or softer than the chime volume, in dB, never past medium. ' +
+           'Low notes knock and tick when strong',
+    };
+    table.innerHTML = '<thead><tr><th></th><th>Note</th><th>Haptic</th>' +
+      '<th title="' + tip.ms + '">Length, ms</th>' +
+      (chimeLim.vibMax ? '<th title="' + tip.vib + '">Vibrate</th>' : '') +
+      '<th class="adv" title="' + tip.wait + '">Next in, ms</th>' +
+      (chimeLim.strMax ? '<th class="adv" title="' + tip.to + '">Slide to</th>' +
+                         '<th class="adv" title="' + tip.str + '">Strength, dB</th>' : '') +
+      (chimeLim.lfoMax ? '<th class="adv" title="' + tip.lfo + '">LFO, Hz</th>' +
+                         '<th class="adv" title="' + tip.depth + '">Depth</th>' : '') +
+      '<th></th><th></th></tr></thead>';
+    const body = document.createElement('tbody');
+    table.appendChild(body);
+
     list.forEach((n, i) => {
-      const row = document.createElement('div');
-      row.className = 'note';
+      const row = document.createElement('tr');
+      row.dataset.i = i;
+      if (i === chimeSel) { row.classList.add('sel'); }
+      row.addEventListener('focusin', () => selectNote(i));
+      const cell = (cls) => {
+        const td = document.createElement('td');
+        if (cls) { td.className = cls; }
+        row.appendChild(td);
+        return td;
+      };
+      const field = (td, value, min, max, step, title, onset) => {
+        const f = document.createElement('input');
+        f.type = 'number';
+        f.min = min;
+        f.max = max;
+        f.step = step;
+        f.value = value;
+        f.title = title;
+        f.oninput = () => { onset(+f.value); chimeInfo(); };
+        td.appendChild(f);
+        return f;
+      };
 
-      const idx = document.createElement('span');
-      idx.className = 'idx';
-      idx.textContent = (i + 1) + '.';
-      row.appendChild(idx);
+      cell('idx').textContent = i + 1;
 
-      const pick = document.createElement('select');
-      const hz = document.createElement('span');
-      hz.className = 'unit';
+      const hz = document.createElement('td');
+      hz.className = 'hz';
+      const pick = n.midi === null ? selectOf([['', 'Rest']]) : pitchSel.cloneNode(true);
       if (n.midi === null) {
-        pick.innerHTML = '<option>Rest</option>';
         pick.disabled = true;
       } else {
-        for (const m of playable) {
-          const o = document.createElement('option');
-          o.value = m;
-          o.textContent = noteName(m);
-          pick.appendChild(o);
-        }
         pick.value = n.midi;
         hz.textContent = midiHz(n.midi) + ' Hz';
         pick.onchange = () => {
@@ -872,52 +1631,73 @@
           chimeInfo();
         };
       }
-      row.appendChild(pick);
+      cell().appendChild(pick);
 
-      /* The haptic a note plays on. A rest has none: it silences whichever
-         haptic is playing. */
+      /* The haptic a note plays on. A rest has none. */
+      const chanTd = cell();
       if (n.midi !== null) {
-        const chan = document.createElement('select');
+        const chan = selectOf(chimeLim.channels.map(h => [h, channelLabel(h)]), n.ch);
         chan.className = 'chan';
-        for (const h of chimeLim.channels) {
-          const o = document.createElement('option');
-          o.value = h;
-          o.textContent = channelLabel(h);
-          chan.appendChild(o);
-        }
-        chan.value = n.ch;
         chan.onchange = () => { n.ch = +chan.value; chimeInfo(); };
-        row.appendChild(chan);
+        chanTd.appendChild(chan);
       }
 
-      const ms = document.createElement('input');
-      ms.type = 'number';
-      ms.min = n.midi === null ? chimeLim.restMin : chimeLim.msMin;
-      ms.max = chimeLim.msMax;
-      ms.step = 10;
-      ms.value = n.ms;
-      ms.oninput = () => { n.ms = +ms.value; chimeInfo(); };
-      row.appendChild(ms);
-
-      const unit = document.createElement('span');
-      unit.className = 'unit';
-      unit.textContent = 'ms';
-      row.appendChild(unit);
+      /* A rest's wait is its length. A note's wait follows its length until
+         it is set apart, so an ordinary melody never needs it. */
+      let wait = null;
+      field(cell(), n.ms, n.midi === null ? chimeLim.restMin : chimeLim.msMin,
+            chimeLim.msMax, 10, tip.ms, v => {
+        if (n.midi === null || n.wait === n.ms) {
+          n.wait = v;
+          if (wait) { wait.value = v; }
+        }
+        n.ms = v;
+      });
+      const vibTd = chimeLim.vibMax ? cell() : null;
+      if (vibTd && n.midi !== null) {
+        const vib = selectOf(VIB_LABELS.slice(0, chimeLim.vibMax + 1).map((t, v) => [v, t]), n.vib);
+        vib.title = tip.vib;
+        vib.onchange = () => { n.vib = +vib.value; chimeInfo(); };
+        vibTd.appendChild(vib);
+      }
+      const waitTd = cell('adv');
+      const toTd = chimeLim.strMax ? cell('adv') : null;
+      const strTd = chimeLim.strMax ? cell('adv') : null;
+      const lfoTd = chimeLim.lfoMax ? cell('adv') : null;
+      const depthTd = chimeLim.lfoMax ? cell('adv') : null;
+      if (n.midi !== null) {
+        wait = field(waitTd, n.wait, 0, chimeLim.msMax, 10, tip.wait, v => { n.wait = v; });
+        if (toTd) {
+          const to = slideSel.cloneNode(true);
+          to.title = tip.to;
+          to.value = n.to === null ? '' : n.to;
+          to.onchange = () => { n.to = to.value === '' ? null : +to.value; chimeInfo(); };
+          toTd.appendChild(to);
+          field(strTd, n.str, chimeLim.strMin, chimeLim.strMax, 1, tip.str, v => { n.str = v; });
+        }
+        if (lfoTd) {
+          field(lfoTd, n.lfo, 0, chimeLim.lfoMax, 1, tip.lfo, v => { n.lfo = v; });
+          field(depthTd, n.depth, 0, chimeLim.depthMax, 5, tip.depth, v => { n.depth = v; });
+        }
+      }
       row.appendChild(hz);
 
       const move = (to) => {
         list.splice(to, 0, list.splice(i, 1)[0]);
+        chimeSel = to;
         renderChime();
       };
-      row.appendChild(chimeButton('↑', 'Move earlier', i === 0, () => move(i - 1)));
-      row.appendChild(chimeButton('↓', 'Move later', i === list.length - 1,
-                                  () => move(i + 1)));
-      row.appendChild(chimeButton('✕', 'Remove', list.length === 1, () => {
+      const btns = cell();
+      btns.appendChild(chimeButton('↑', 'Move earlier', i === 0, () => move(i - 1)));
+      btns.appendChild(chimeButton('↓', 'Move later', i === list.length - 1,
+                                   () => move(i + 1)));
+      btns.appendChild(chimeButton('✕', 'Remove', list.length === 1, () => {
         list.splice(i, 1);
+        chimeSel = -1;
         renderChime();
       }));
 
-      box.appendChild(row);
+      body.appendChild(row);
     });
     chimeInfo();
   }
@@ -937,19 +1717,18 @@
 
   $('#chime-pick').onchange = () => {
     chimeCur = $('#chime-pick').value;
-    renderChime();
+    showChime();
   };
   $('#chime-add').onclick = () => {
     if (!cur()) { return; }
     const list = cur().edit;
     const last = [...list].reverse().find(n => n.midi !== null);
-    list.push({ midi: last ? last.midi : 69, ms: 90, ch: defaultChannel() });
+    list.push(newNote(last ? last.midi : 69, 90, defaultChannel()));
     renderChime();
   };
   $('#chime-rest').onclick = () => {
     if (!cur()) { return; }
-    cur().edit.push({ midi: null, ms: Math.max(chimeLim.restMin, 100),
-                      ch: defaultChannel() });
+    cur().edit.push(restNote(Math.max(chimeLim.restMin, 100)));
     renderChime();
   };
   $('#chime-preview').onclick = () => {
@@ -967,8 +1746,283 @@
   $('#chime-revert').onclick = () => {
     if (!cur()) { return; }
     cur().edit = copyNotes(cur().saved);
-    renderChime();
+    showChime();
   };
+  /* --- MIDI import ---------------------------------------------------------
+   *
+   * Reads a standard MIDI file here in the page and turns it into notes for
+   * the editor, unsaved, so it can be previewed and touched up first. Each
+   * track and channel is a part that plays on one haptic, or is left out. A
+   * haptic plays one note at a time, so where a part has a chord the top note
+   * is kept, and a note still sounding when the next starts is cut short.
+   */
+  let midiParts = null;
+  const MIDI_LFO_HZ = 6;
+
+  function parseMidi(buf) {
+    const d = new DataView(buf);
+    const tag = o => String.fromCharCode(...new Uint8Array(buf, o, 4));
+    if (buf.byteLength < 14 || tag(0) !== 'MThd') { throw new Error('not a MIDI file'); }
+    const tracks = d.getUint16(10), div = d.getUint16(12);
+    if (div & 0x8000) { throw new Error('this MIDI file counts time in SMPTE frames, which is not supported'); }
+
+    const tempos = [], events = [], mods = [], names = {};
+    let p = 8 + d.getUint32(4);
+    for (let t = 0; t < tracks && p + 8 <= buf.byteLength; t++) {
+      if (tag(p) !== 'MTrk') { throw new Error('track ' + (t + 1) + ' is damaged'); }
+      let q = p + 8, tick = 0, status = 0;
+      const end = Math.min(p + 8 + d.getUint32(p + 4), buf.byteLength);
+      p = end;
+      const vlq = () => {
+        let v = 0, b;
+        do { b = d.getUint8(q++); v = v * 128 + (b & 0x7f); } while (b & 0x80 && q < end);
+        return v;
+      };
+      while (q < end) {
+        tick += vlq();
+        if (d.getUint8(q) & 0x80) { status = d.getUint8(q++); }
+        if (status === 0xFF) {
+          const type = d.getUint8(q++), len = vlq();
+          if (type === 0x51 && len === 3) {
+            tempos.push({ tick, us: (d.getUint8(q) << 16) | (d.getUint8(q + 1) << 8) | d.getUint8(q + 2) });
+          } else if (type === 0x03 && len) {
+            names[t] = new TextDecoder().decode(new Uint8Array(buf, q, len)).trim();
+          }
+          q += len;
+          status = 0;
+        } else if (status === 0xF0 || status === 0xF7) {
+          q += vlq();
+          status = 0;
+        } else if (!status) {
+          throw new Error('track ' + (t + 1) + ' is damaged');
+        } else {
+          const hi = status & 0xF0, ch = status & 0x0F;
+          if (hi === 0x80 || hi === 0x90) {
+            const key = d.getUint8(q), vel = d.getUint8(q + 1);
+            events.push({ tick, on: hi === 0x90 && vel > 0, ch, key, track: t });
+          } else if (hi === 0xB0 && d.getUint8(q) === 1) {
+            mods.push({ tick, track: t, ch, v: d.getUint8(q + 1) });
+          }
+          q += (hi === 0xC0 || hi === 0xD0) ? 1 : 2;
+        }
+      }
+    }
+
+    /* Ticks to ms through the tempo changes, 120 bpm until the first. */
+    tempos.sort((a, b) => a.tick - b.tick);
+    const toMs = tick => {
+      let ms = 0, at = 0, us = 500000;
+      for (const t of tempos) {
+        if (t.tick >= tick) { break; }
+        ms += (t.tick - at) * us / div / 1000;
+        at = t.tick;
+        us = t.us;
+      }
+      return ms + (tick - at) * us / div / 1000;
+    };
+
+    /* The most the mod wheel is up while a note sounds, 0 to 127: where it
+       stands at the start, or higher if it rises before the end. Vibrato is
+       often brought in after the attack. */
+    mods.sort((a, b) => a.tick - b.tick);
+    const modMax = (track, ch, on, off) => {
+      let v = 0;
+      for (const m of mods) {
+        if (m.tick >= off && m.tick > on) { break; }
+        if (m.track !== track || m.ch !== ch) { continue; }
+        v = m.tick <= on ? m.v : Math.max(v, m.v);
+      }
+      return v;
+    };
+
+    /* Pair each note-on with its note-off, by track, channel and key. */
+    events.sort((a, b) => a.tick - b.tick || a.on - b.on);
+    const open = {}, parts = {};
+    let last = 0;
+    for (const e of events) {
+      const k = e.track + '/' + e.ch + '/' + e.key;
+      last = Math.max(last, e.tick);
+      if (e.on) {
+        (open[k] = open[k] || []).push(e.tick);
+        continue;
+      }
+      const on = (open[k] || []).shift();
+      if (on === undefined) { continue; }
+      const pk = e.track + '/' + e.ch;
+      const part = parts[pk] = parts[pk] ||
+        { track: e.track, ch: e.ch, name: names[e.track] || '', notes: [] };
+      part.notes.push({ t0: toMs(on), t1: toMs(e.tick), midi: e.key,
+                        mod: modMax(e.track, e.ch, on, e.tick) });
+    }
+    for (const k in open) {
+      for (const on of open[k]) {
+        const [track, ch, key] = k.split('/').map(Number);
+        const pk = track + '/' + ch;
+        const part = parts[pk] = parts[pk] || { track, ch, name: names[track] || '', notes: [] };
+        part.notes.push({ t0: toMs(on), t1: toMs(last), midi: key,
+                          mod: modMax(track, ch, on, last) });
+      }
+    }
+    return Object.values(parts).filter(p => p.notes.length)
+      .sort((a, b) => a.track - b.track || a.ch - b.ch);
+  }
+
+  /*
+   * The parts, with the haptic picked for each, as the editor's notes. Returns
+   * { notes, report } with a line for everything that had to change to fit.
+   */
+  function midiToChime(parts, haptics, startMs, speed) {
+    const lim = chimeLim, report = [];
+    let chords = 0, moved = 0, cut = 0, stretched = 0;
+
+    let all = [];
+    parts.forEach((part, i) => {
+      if (haptics[i] < 0) { return; }
+      for (const n of part.notes) {
+        const t0 = n.t0 / speed - startMs, t1 = n.t1 / speed - startMs;
+        if (t1 > 0) { all.push({ t0: Math.max(0, t0), t1, midi: n.midi, ch: haptics[i], mod: n.mod || 0 }); }
+      }
+    });
+    if (!all.length) { return { notes: [], report: ['No notes to load: pick a haptic for at least one part, or start earlier'] }; }
+
+    /* A haptic plays one note at a time: the top of a chord, each note cut
+       where the next on its haptic starts. */
+    all.sort((a, b) => a.t0 - b.t0 || b.midi - a.midi);
+    const lastOn = {};
+    all = all.filter(n => {
+      const p = lastOn[n.ch];
+      if (p && Math.round(p.t0) === Math.round(n.t0)) { chords++; return false; }
+      if (p && p.t1 > n.t0) { p.t1 = n.t0; }
+      lastOn[n.ch] = n;
+      return true;
+    });
+
+    /* Into the haptics' range, an octave at a time. */
+    const { lo, hi } = pitchRange();
+    for (const n of all) {
+      const was = n.midi;
+      while (n.midi < lo) { n.midi += 12; }
+      while (n.midi > hi) { n.midi -= 12; }
+      if (n.midi !== was) { moved++; }
+    }
+
+    /* Times to whole ms and each note to the length limits, then as many
+       notes as fit, with rests where a gap is longer than one wait can be. */
+    const t0 = Math.round(all[0].t0);
+    if (t0 > 0) { report.push('The first note started ' + (t0 / 1000).toFixed(2) + ' s in: the chime starts on it'); }
+    const items = [];
+    let notes = [], dropped = 0;
+    for (let i = 0; i < all.length; i++) {
+      const n = all[i];
+      /* Both ends rounded, so a note cut where the next starts ends there. */
+      let ms = Math.round(n.t1) - Math.round(n.t0);
+      if (ms > lim.msMax) { ms = lim.msMax; cut++; }
+      if (ms < lim.msMin) { ms = lim.msMin; stretched++; }
+      /* The mod wheel is the LFO: a 6 Hz wobble, as deep as the wheel. */
+      const depth = Math.min(lim.depthMax || 0, Math.round(n.mod * 2));
+      items.push({ n: { ...newNote(n.midi, ms, n.ch), lfo: depth ? MIDI_LFO_HZ : 0, depth },
+                   s: Math.round(n.t0) - t0 });
+      const trial = resequence(items.slice());
+      if (trial.length > lim.maxNotes || chimeLength(trial) > lim.totalMax) {
+        dropped = all.length - i;
+        break;
+      }
+      notes = trial;
+    }
+    /* A trial that did not fit moved the last note's wait on. */
+    if (notes.length) {
+      const last = notes[notes.length - 1];
+      last.wait = last.ms;
+    }
+
+    if (dropped) {
+      report.push(dropped + ' note' + (dropped === 1 ? '' : 's') + ' left out at the end: a chime holds ' +
+                  lim.maxNotes + ' notes and rests and lasts at most ' + (lim.totalMax / 1000) + ' s');
+    }
+    if (chords) { report.push(chords + ' note' + (chords === 1 ? '' : 's') + ' of chords left out: a haptic plays one at a time, the top note was kept'); }
+    if (moved) { report.push(moved + ' note' + (moved === 1 ? '' : 's') + ' moved by octaves into ' + lim.hzMin + ' to ' + lim.hzMax + ' Hz'); }
+    if (cut) { report.push(cut + ' note' + (cut === 1 ? '' : 's') + ' cut to ' + lim.msMax + ' ms'); }
+    if (stretched) { report.push(stretched + ' note' + (stretched === 1 ? '' : 's') + ' lengthened to ' + lim.msMin + ' ms'); }
+    if (!notes.some(n => n.depth)) {
+      report.push('No LFO: the parts picked never move the mod wheel. Add one per note in the editor');
+    }
+    return { notes, report };
+  }
+
+  function showMidi(name, parts) {
+    midiParts = parts;
+    $('#midi-title').textContent = name;
+    $('#midi-report').innerHTML = '';
+    const box = $('#midi-parts');
+    box.innerHTML = '';
+    /* The first three melodic parts get a haptic each, the rest start left
+       out. Channel 10 is drums in General MIDI, which have no pitch. */
+    const order = [defaultChannel(), ...chimeLim.channels.filter(h => h !== defaultChannel() && h !== 3)];
+    let given = 0;
+    parts.forEach((part, i) => {
+      const lo = Math.min(...part.notes.map(n => n.midi));
+      const hi = Math.max(...part.notes.map(n => n.midi));
+      const row = document.createElement('div');
+      row.className = 'row';
+      const label = document.createElement('label');
+      label.textContent = part.name || ('Track ' + (part.track + 1));
+      const hint = document.createElement('div');
+      hint.className = 'hint';
+      hint.textContent = 'Channel ' + (part.ch + 1) + (part.ch === 9 ? ' (drums)' : '') + ' · ' +
+        part.notes.length + ' notes · ' + noteName(lo) + ' to ' + noteName(hi);
+      label.appendChild(hint);
+      const sel = selectOf([[-1, 'Leave out'], ...chimeLim.channels.map(h => [h, channelLabel(h)])]);
+      sel.className = 'midi-haptic';
+      sel.value = (part.ch !== 9 && given < order.length) ? order[given++] : -1;
+      const ctl = document.createElement('div');
+      ctl.className = 'ctl';
+      ctl.appendChild(sel);
+      row.append(label, ctl);
+      box.appendChild(row);
+    });
+    $('#midi-box').classList.remove('hide');
+  }
+
+  $('#midi-pick').onclick = () => {
+    if (!chimeLim) { setStatus('Connect to the puck first', 'bad'); return; }
+    $('#midi-file').value = '';
+    $('#midi-file').click();
+  };
+  $('#midi-file').onchange = async () => {
+    const file = $('#midi-file').files[0];
+    if (!file) { return; }
+    try {
+      const parts = parseMidi(await file.arrayBuffer());
+      if (!parts.length) { throw new Error('the file has no notes'); }
+      showMidi(file.name, parts);
+    } catch (e) {
+      setStatus(file.name + ': ' + (e.message || e), 'bad');
+    }
+  };
+  $('#midi-use').onclick = () => {
+    if (!midiParts || !cur()) { return; }
+    const haptics = [...document.querySelectorAll('.midi-haptic')].map(s => +s.value);
+    const speed = Math.max(0.25, (+$('#midi-speed').value || 100) / 100);
+    const { notes, report } = midiToChime(midiParts, haptics,
+                                          Math.max(0, +$('#midi-start').value || 0) * 1000, speed);
+    const ul = $('#midi-report');
+    ul.innerHTML = '';
+    for (const line of report) {
+      const li = document.createElement('li');
+      li.textContent = line;
+      ul.appendChild(li);
+    }
+    if (!notes.length) { return; }
+    cur().edit = notes;
+    showChime();
+    setStatus('Loaded ' + notes.length + ' notes into the ' + chimeLabel(chimeCur) +
+              ' chime, not saved yet', 'ok');
+  };
+  $('#midi-cancel').onclick = () => {
+    $('#midi-box').classList.add('hide');
+    midiParts = null;
+  };
+
   $('#chime-default').onclick = async () => {
     if (!cur()) { return; }
     const name = chimeCur;
@@ -1079,7 +2133,12 @@
       $('#reload').disabled = false;
       $('#defaults').disabled = false;
 
-      await describe();
+      /* Once more after a second: a puck that has just booted can miss the
+         first command. */
+      await describe().catch(async () => {
+        await new Promise(r => setTimeout(r, 1000));
+        await describe();
+      });
       await load();
       await loadChimes();
       await refreshStatus();
@@ -1133,8 +2192,11 @@
 
   $('#connect').onclick = () => { port ? disconnect() : connect(); };
 
+  /* describe() too if it failed on connect: the sliders and pickers were
+     never built, and the values alone have nothing to go in. */
   $('#reload').onclick = () =>
-    load().then(loadChimes).catch(e => setStatus(String(e.message || e), 'bad'));
+    (targets.length ? Promise.resolve() : describe()).then(load).then(loadChimes)
+      .catch(e => setStatus(String(e.message || e), 'bad'));
 
   $('#defaults').onclick = async () => {
     if (!confirm('Restore every setting to its default?')) { return; }

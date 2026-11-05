@@ -642,7 +642,9 @@ static void type_chord(int slot, uint8_t type)
 	}
 
 	chime = dongle ? PUCK_CHIME_DONGLE :
-		type == PUCK_TYPE_PRO1_MOUSE ? PUCK_CHIME_MOUSE : PUCK_CHIME_PRO;
+		type == PUCK_TYPE_PRO1_MOUSE ? PUCK_CHIME_MOUSE :
+		type == PUCK_TYPE_PRO2 ? PUCK_CHIME_PRO2 :
+		type == PUCK_TYPE_PAIR ? PUCK_CHIME_PAIR : PUCK_CHIME_PRO;
 	if (g_cfg.mode_sound &&
 	    puck_melody_play_chime(chime, slot, mode_reboot) == 0) {
 		/*

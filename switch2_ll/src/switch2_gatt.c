@@ -941,34 +941,10 @@ static enum press_mode g_press_mode = PRESS_REGISTER;
 /*
  * ONE button, pressed repeatedly. The lock screen wants the same button each
  * time, not a mash: setting every bit in the field at once is many different
- * buttons simultaneously, and it does not clear.
- *
- * Only BTN_B's position is documented (byte[2] bit0). The other face buttons
- * are presumably neighbouring bits but have never been confirmed, so the
- * candidates are sweepable at runtime with `u` rather than baked in.
- *
- * Safe at 16 bits: the field is [2:4], and only a wider mask would reach the
- * constant at [4] or the packed stick at [5].
+ * buttons simultaneously, and it does not clear. Any one button does, so it
+ * is B, byte[2] bit0.
  */
-static const uint16_t UNLOCK_CANDIDATES[] = {
-	0x0001,	/* B    byte[2] bit0, the one position we have documented */
-	0x0002,	/* presumably A */
-	0x0004,	/* presumably X */
-	0x0008,	/* presumably Y */
-	0x0100,	/* HOME byte[3] bit0 */
-};
-static uint8_t g_unlock_idx;	/* which candidate .u. last selected */
-#define UNLOCK_MASK (g_cfg.unlock_mask)
-
-void switch2_gatt_cycle_unlock_button(void)
-{
-	g_unlock_idx = (g_unlock_idx + 1) % ARRAY_SIZE(UNLOCK_CANDIDATES);
-	g_cfg.unlock_mask = UNLOCK_CANDIDATES[g_unlock_idx];
-	puck_settings_save();
-	printk("\n  unlock button -> 0x%04X (candidate %u of %u, saved)\n",
-	       g_cfg.unlock_mask, g_unlock_idx + 1,
-	       (unsigned)ARRAY_SIZE(UNLOCK_CANDIDATES));
-}
+#define UNLOCK_MASK 0x0001U
 
 static uint8_t g_unlock_left;
 static uint16_t g_unlock_tick;

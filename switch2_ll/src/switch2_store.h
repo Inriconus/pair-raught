@@ -183,6 +183,13 @@ uint8_t switch2_store_load_mouse_ev(void);
 int switch2_store_save_settings(const void *cfg, size_t len);
 bool switch2_store_load_settings(void *cfg, size_t len);
 
+/*
+ * The store's free space and what it could hold at most, in bytes, as NVS counts
+ * them: each record costs its length plus an 8-byte entry. Rewriting a record
+ * frees its old copy only at the next garbage collection, which NVS runs itself.
+ */
+int switch2_store_space(size_t *free, size_t *total);
+
 /* The per-type colors' record, struct puck_colors. */
 int switch2_store_save_colors(const void *col, size_t len);
 bool switch2_store_load_colors(void *col, size_t len);

@@ -148,11 +148,6 @@ void switch2_gatt_arm_wake(void);
  */
 void switch2_gatt_begin_unlock(void);
 
-/* Cycle which single button the unlock sequence presses. Only BTN_B's bit is
- * documented, so the rest are candidates to sweep rather than known values.
- */
-void switch2_gatt_cycle_unlock_button(void);
-
 /* Continuous SL+SR (needed for the Change Grip/Order slot confirmation) on or
  * off. A real Joy-Con presses NOTHING on a normal reconnect.
  */
