@@ -31,11 +31,13 @@
   #panel > section { break-inside: avoid; }
   /* The cards in groups, one tab showing at a time. Above the columns, and on
      a phone it scrolls sideways rather than wrapping. */
+  /* The line is drawn inside the bar, so the selected underline covers it
+     without overflowing, which would bring up a scroll bar. */
   .tabs { column-span: all; display:flex; gap:.25rem; overflow-x:auto;
-          border-bottom:1px solid var(--line); margin-bottom:1rem; }
+          box-shadow:inset 0 -1px var(--line); margin-bottom:1rem; }
   .tabs button { border:0; border-bottom:2px solid transparent; border-radius:0;
                  background:none; color:var(--dim); padding:.55rem .9rem;
-                 white-space:nowrap; margin-bottom:-1px; }
+                 white-space:nowrap; }
   .tabs button:hover { color:var(--ink); }
   .tabs button[aria-selected="true"] { color:var(--ink); border-bottom-color:var(--accent);
                                        font-weight:600; }
