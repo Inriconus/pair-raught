@@ -27,7 +27,7 @@
  * real controller's replies are in reference/procon2/init_replies.txt.
  *
  * This identity has no serial console, so what the host did is kept in NVS.
- * reference/procon2/bootsel.ps1 -Pro1 boots once with a console to read it.
+ * tools/bootsel.ps1 -Pro1 boots once with a console to read it.
  */
 
 #include <zephyr/kernel.h>
@@ -263,7 +263,7 @@ static void ns2_record_setup(const struct usb_setup_packet *setup)
 /*
  * THE WAY BACK IN. This identity has no console, so a host asks for the
  * bootloader with this signature in HID report 2, where a real one carries
- * amplitudes. See reference/procon2/bootsel.ps1.
+ * amplitudes. See tools/bootsel.ps1.
  */
 static const uint8_t NS2_BOOT_MAGIC[] = { 0x02, 'R', 'G', 'T', 'B', 'O', 'O', 'T' };
 #define DFU_MAGIC_UF2_RESET	0x57

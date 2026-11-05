@@ -5,3 +5,6 @@ build/
 
 # Generated from config/raught.html on every build; never commit
 switch2_ll/src/raught_html.h
+
+# Research material and working notes, kept on the machine but not published
+reference/

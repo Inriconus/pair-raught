@@ -333,15 +333,18 @@ did.
 </details>
 
 <details>
-<summary><b>reference/</b></summary>
+<summary><b>Research material</b></summary>
 
-`BleSwitch2Poc.ino` is where the BLE work started, on Arduino and Nordic's SoftDevice. It is not built and
-should not be revived, because that stack cannot do the 5 ms connection. It is kept because the firmware
-here was ported from it, and its comments record what was measured and when. When doing a step here, read
-the SoftDevice-era note for the same step first and carry the reasons across.
+Comments in the firmware cite files under `reference/` and `docs/captures/`: the Arduino proof of concept
+the BLE work started from, captures of real controllers, and the scripts that turned them into the
+`ns2_*.h` headers. Those were working material and are not part of this repository.
 
-Comments here and in both copies of `motion_replay.h` cite capture files and scripts under
-`docs/captures/`. Those were working material and are not part of this repository.
+Comments also cite "the research notes", the command list in
+[ndeadly/switch2_controller_research](https://github.com/ndeadly/switch2_controller_research),
+`commands.md`.
+
+`tools/bootsel.ps1` restarts a puck in the Pro Controller 2 identity, which has no serial console, into
+the UF2 bootloader. With `-Pro1` it boots once as the Switch 1 Pro Controller, which has one.
 
 </details>
 
