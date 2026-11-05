@@ -147,16 +147,10 @@ static void usb_msg_cb(struct usbd_context *const ctx,
 /*
  * PROBATION FOR THE PRO CONTROLLER 2 IDENTITY.
  *
- * It has no console port, because the real device has none, so a host that
- * refuses it leaves the puck with nothing to say and nothing to answer: the
- * way back is the mode chord, which needs a paired controller, or a
- * double-tap and a reflash.
- *
- * So the identity is on probation at every boot. A host that accepts it
- * configures it within a second or two; if nothing has by the time this
- * fires, the identity is switched off and the puck reboots as the Switch 1
- * Pro Controller, console and all. On a console that refuses it, a pad
- * appearing a few seconds late IS the answer.
+ * It has no console port, so a host that refuses it leaves no way back but
+ * a chord or a reflash. A host that accepts it configures it within a
+ * second or two. If none has when this fires, the puck reboots as the
+ * Switch 1 Pro Controller, console and all.
  */
 #define PRO2_PROBATION_S 8
 
@@ -482,14 +476,10 @@ bool puck_usb_is_pro2(void)
 }
 
 /*
- * LEAVE THE BUS AND COME BACK AS THE OTHER MODEL, a test. The console asks
- * which model a controller is once per connection, so being the other one
- * means a new connection: detach, change the answers, attach. To the
- * console that is an unplug and a plug, and it runs its startup again. The
- * radio is not touched, so the Steam Controller stays connected.
- *
- * The boot record has the detach and the attach, and the console's bus
- * reset and configuration after them, which is how long a switch takes.
+ * LEAVE THE BUS AND COME BACK AS THE OTHER MODEL. The console asks the
+ * model once per connection, so this detaches, changes the answers and
+ * attaches, an unplug and replug to the console. The radio is not touched,
+ * so the Steam Controller stays connected.
  */
 #define REATTACH_GAP_MS 100
 

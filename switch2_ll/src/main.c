@@ -960,20 +960,12 @@ static void request_rf_mode(void)
 /*
  * PRO CONTROLLER BOOT: when to hand the radio to RF.
  *
- * This used to be a flat 5 s after the 8 s boot pause, so a Pro Controller
- * puck had no controller input for about 13 s after power-on. The console cuts
- * dock power briefly when it goes to sleep (see switch2_store.c), so that
- * happened on every sleep, and a QAM wake attempted in that window did nothing.
- *
- * The delay exists because handing over while USB was still coming up broke
- * the CDC console on a PC. So it follows the bus instead:
+ * Handing over while USB is still coming up breaks the CDC console on a PC,
+ * so the handover follows the bus.
  *
  *   host configured the device   RF PRO_RF_SETTLE_MS later
- *   bus active, not configured   RF PRO_RF_DELAY_S after the first bus reset,
- *                                the old bound
- *   no bus activity at all       RF after PRO_RF_NOHOST_MS. A sleeping console
- *                                does not enumerate anything, so there is
- *                                nothing to disturb
+ *   bus active, not configured   RF PRO_RF_DELAY_S after the first bus reset
+ *   no bus activity at all       RF after PRO_RF_NOHOST_MS
  */
 #define PRO_RF_DELAY_S   5
 #define PRO_RF_SETTLE_MS 1000
@@ -1133,16 +1125,12 @@ static void register_work_fn(struct k_work *work)
 static K_WORK_DELAYABLE_DEFINE(g_register_work, register_work_fn);
 
 /*
- * THE DUAL TEST'S LEFT JOY-CON, ON AND OFF THE CONSOLE.
+ * THE PAIR'S LEFT JOY-CON, ON AND OFF THE CONSOLE.
  *
- * A press on its half of the controller while it is not connected puts it
- * back on air, advertising as the console's controller, the way pressing a
- * button on a real Joy-Con brings it back. It advertises at power-up and
- * after every disconnect anyway; this covers an advert that has stopped.
- *
- * The register chord registers it again, should the console have forgotten
- * it: advertise for pairing until registration completes. Its key has a
- * slot of its own, so the one the wake uses is left alone.
+ * A press on its half while disconnected advertises again, as a real
+ * Joy-Con does, in case the advert has stopped. The register chord
+ * advertises for pairing until registration completes. Its key has its
+ * own slot, so the wake's is left alone.
  */
 static void dual_adv_fn(struct k_work *work)
 {
@@ -1179,18 +1167,14 @@ void switch2_dual_left_pressed(void)
 }
 
 /*
- * THE CONTROLLER IS THERE ONLY WHILE THE STEAM CONTROLLER IS. With it off
- * for GONE_DARK_MS, the pad leaves USB, as a controller turned off leaves
- * the console: its player slot frees and games see it go. In the Joy-Con
- * pair the left Joy-Con leaves too and BLE goes off, so the radio is the RF
- * link's alone, with no shared polls waiting out their window beside a live
- * link. When the controller answers again, all of it comes back, and the
- * console reconnects the left Joy-Con on its own.
+ * THE CONTROLLER IS THERE ONLY WHILE THE STEAM CONTROLLER IS. Off for
+ * GONE_DARK_MS, the pad leaves USB and frees its player slot. In the pair
+ * the left Joy-Con leaves too and BLE goes off, leaving the radio to RF.
+ * All of it comes back when the controller answers.
  *
- * Every controller type with a controller bonded. Not the dongle, whose
- * host is Steam pairing the controller, nor a boot only to wake, nor the
- * dual test on a PC, which is there for its serial console. Nothing changes
- * while the left Joy-Con registers, nor during a wake or a handover.
+ * Every type with a controller bonded, except the dongle, a wake-only boot
+ * and dualpc. Nothing changes while the left Joy-Con registers or during a
+ * wake or handover.
  */
 #define GONE_DARK_MS  2000
 #define GONE_CHECK_MS 250
@@ -1331,12 +1315,8 @@ void switch2_request_wake(int slot)
 		return;
 	}
 	/*
-	 * Whatever the USB side looks like. This used to do nothing while a
-	 * USB host was reading this pad, to keep a stray hold from taking the
-	 * controller off RF in the middle of play. A Switch 2 keeps reading a
-	 * wired pad while it sleeps, without suspending the bus or cutting dock
-	 * power, so that refused every wake there, and a PC running Steam looks
-	 * the same. The hold is the only thing that decides.
+	 * Whatever the USB side looks like. A sleeping Switch 2 keeps reading
+	 * a wired pad, as does a PC running Steam, so the hold alone decides.
 	 */
 	if (!g_have_host) {
 		printk("wake: no console stored, so there is nothing to wake --\n"
@@ -1387,16 +1367,9 @@ void switch2_wake_complete(void)
 
 	if (g_wake_active) {
 		/*
-		 * The macro drove this wake, so the job is done: give the radio
-		 * back and go on being a controller. This hand-off is the shape
-		 * of the whole product. BLE is a visit, not a home. A puck
-		 * left on BLE is a Steam Controller that has stopped working.
-		 *
-		 * Straight away, not after a fixed 2 s. to_rf_work_fn() asks for
-		 * the disconnect itself and then waits, in 20 ms steps bounded
-		 * by RF_HANDOVER_WAIT_MS, until the host has released the
-		 * connection, so the handover happens as soon as the link is
-		 * actually gone.
+		 * The wake is done, so give the radio back to RF. BLE is a visit,
+		 * not a home. to_rf_work_fn() disconnects and waits, up to
+		 * RF_HANDOVER_WAIT_MS, until the link is actually gone.
 		 */
 		g_wake_active = false;
 		k_work_cancel_delayable(&g_wake_timeout_work);
@@ -1790,15 +1763,12 @@ int main(void)
 	LOG_INF("waiting for the console; PASS is a connection at interval=4");
 
 	/*
-	 * Do NOT advertise yet. The CDC console has not enumerated this early
-	 * and the log thread is held for 4 s, so the backlog overflows and the
-	 * first failure on air is thrown away with it, HCI warnings included.
-	 * Waiting puts every line of it on screen.
+	 * Do NOT advertise yet. The CDC console is not up this early, and the
+	 * log backlog would overflow and lose the first failure on air.
 	 *
 	 * The radio decision is made before the wait, and a Pro Controller
-	 * hands over to RF without waiting for it: see PRO_RF_SETTLE_MS. The
-	 * wait is for a PC terminal, and a console has none. The lines that
-	 * explain the decision are printed after it.
+	 * hands over without it (PRO_RF_SETTLE_MS). The wait is for a PC
+	 * terminal.
 	 */
 	g_have_host = switch2_store_load_host(g_console_mac);
 	g_repair_req = switch2_store_take_repair();

@@ -134,14 +134,10 @@ static uint32_t pro_buttons(const struct puck_input *in, bool *gl, bool *gr)
 	}
 
 	/*
-	 * Face buttons, by label or by position, the setting face.position.
-	 * The Steam Controller has the Xbox layout (A bottom, B right, X left,
-	 * Y top) and a Nintendo controller its own (B bottom, A right, Y left,
-	 * X top). By label, the Steam Controller's A is the console's A, as
-	 * it always was here. By position, each button does what the button
-	 * in the same place on a Pro Controller does, and the console's own
-	 * A/B swap cannot get X and Y there. Mapping by position is from
-	 * Arianne Orpilla's fork, which made it the only behavior.
+	 * Face buttons, by label or by position (face.position). By label,
+	 * A is A. By position, each does what the button in its place on a
+	 * Pro Controller does, which the console's own A/B swap cannot do
+	 * for X and Y. From Arianne Orpilla's fork.
 	 *
 	 *   by position:  Steam A (bottom) -> B     Steam B (right) -> A
 	 *                 Steam X (left)   -> Y     Steam Y (top)   -> X

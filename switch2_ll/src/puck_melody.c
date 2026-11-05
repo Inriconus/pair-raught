@@ -18,11 +18,8 @@
  *   tone  [haptic][gain][freq Hz, le16][duration ms, le16][lfo Hz, le16][depth]
  *   stop  [haptic][80][00 00][00 80][00 00 00]
  *
- * gain is signed and 0x00 is medium. SteamHapticsSinger warns that full gain
- * may damage the actuators, so nothing here goes above medium. The controller
- * ends a tone itself once its duration is up, and the LFO was heard doing what
- * it says: a wobble at 6 Hz, stronger with depth, and at 110 to 277 Hz extra
- * pitches around the note.
+ * gain is signed and 0x00 is medium, the most used here, since full gain may
+ * damage the actuators. A tone ends itself when its duration is up.
  */
 #define HAPTIC_RID	0x83
 #define STOP_SHOTS	3
@@ -52,8 +49,7 @@ void puck_haptic_tone(int slot, uint8_t haptic, uint16_t hz, int8_t gain,
  *
  *   [haptic][gain][duration ms, le16][from Hz, le16][to Hz, le16]
  *
- * Heard as a smooth slide both ways, on the rumble motors and the trackpads.
- * Low and strong knocks: at medium, 60 Hz on the rumble motors ticked once a
+ * Low and strong knocks. At medium, 60 Hz on the rumble motors ticked once a
  * cycle, where -8 was clean.
  */
 #define SWEEP_RID	0x84
@@ -678,13 +674,10 @@ static void plan(const struct puck_chime *c)
 	}
 
 	/*
-	 * Every note is a tone that ends itself, so nothing is stopped between
-	 * notes. Each tone goes out at its start, unless the one before went
-	 * out less than TONE_GAP_MS earlier: then it goes out late and is that
-	 * much shorter, so it still ends on time. A new tone on a haptic that
-	 * is still sounding replaces it, which is how SteamHapticsSinger plays.
-	 * A note's vibration is a second tone starting with it, so it goes out
-	 * TONE_GAP_MS after the note's own, like the next note of a chord.
+	 * Tones end themselves, so nothing is stopped between notes. A tone
+	 * within TONE_GAP_MS of the last goes out late and that much shorter,
+	 * so it still ends on time. A new tone replaces one still sounding on
+	 * its haptic. A note's vibration is a second tone, like a chord note.
 	 */
 	for (int i = 0; i < count; i++) {
 		const struct puck_note *n = &c->notes[i];

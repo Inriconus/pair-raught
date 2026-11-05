@@ -992,15 +992,12 @@
   }
 
   /*
-   * THE GRAPH: the whole tune on one pitch-by-time grid. Each note is a bar from
-   * its start for its length, at its pitch, in its haptic's color; a slide runs
-   * from its pitch to the one it slides to, which on a pitch scale is a straight
-   * line, the way the controller sweeps.
+   * THE GRAPH: the whole tune on one pitch-by-time grid, each note a bar in its
+   * haptic's color, and a slide a straight line to its target pitch.
    *
-   * The puck stores notes in order, each with the wait to the next. The graph
-   * works in start times instead: an edit takes the notes' starts, changes them,
-   * and resequence() turns them back into order and waits, adding rests where a
-   * gap is longer than one wait can be.
+   * The puck stores notes in order with the wait to the next, but the graph
+   * edits start times. resequence() turns them back into order and waits,
+   * adding rests where a gap is longer than one wait can be.
    */
   const HAPTIC_COLORS = { 4: '#5b8def', 3: '#e0a040', 1: '#4cc47c', 0: '#c678dd' };
   const hapticColor = h => HAPTIC_COLORS[h] || '#888';
@@ -1750,11 +1747,9 @@
   };
   /* --- MIDI import ---------------------------------------------------------
    *
-   * Reads a standard MIDI file here in the page and turns it into notes for
-   * the editor, unsaved, so it can be previewed and touched up first. Each
-   * track and channel is a part that plays on one haptic, or is left out. A
-   * haptic plays one note at a time, so where a part has a chord the top note
-   * is kept, and a note still sounding when the next starts is cut short.
+   * Turns a MIDI file into unsaved notes for the editor. Each track and channel
+   * is a part on one haptic, or left out. A haptic plays one note at a time, so
+   * a chord keeps its top note and an overlapping note is cut short.
    */
   let midiParts = null;
   const MIDI_LFO_HZ = 6;

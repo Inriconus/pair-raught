@@ -67,12 +67,9 @@
 	0xad, 0x49, 0xfe, 0x89, 0xbe, 0xe9, 0x7d, 0xab)
 
 /*
- * FOUR UUIDS THAT DIFFER BY MODEL, so they are variables rather than
- * constants: the dual test's BLE side is a left Joy-Con, and a real one
- * (reference/procon2/joycon2l_table.txt, read off one on 2026-10-22) has
- * the same table at the same handles but these four characteristics under
- * other UUIDs. switch2_gatt_use_left_uuids() swaps them in before the table
- * is registered.
+ * FOUR UUIDS THAT DIFFER BY MODEL. A left Joy-Con has the same table but
+ * these four under other UUIDs (reference/procon2/joycon2l_table.txt), so
+ * switch2_gatt_use_left_uuids() swaps them in before registering.
  */
 static struct bt_uuid_128 g_uuid_report = BT_UUID_INIT_128(	/* d5a9e01e */
 	0x42, 0xf4, 0x2b, 0x14, 0x67, 0x8b, 0x0c, 0xb2,
@@ -596,14 +593,10 @@ static void derive_link_key(struct bt_conn *conn, const uint8_t *switch_ltk1_bod
 	}
 
 	/*
-	 * THE DUAL TEST'S USB RIGHT JOY-CON keeps its key to itself. The one
-	 * in g_link_key_* is what the next BLE connection is installed with,
-	 * which in the dual test is the left Joy-Con's, a second controller
-	 * with a key of its own. The right one pairs over the cable within a
-	 * second of power-up; writing its key there made every reconnect of
-	 * the left one fail its MIC check (reason 0x3D) half a second in.
-	 * Its own key answers its own LTK2 challenge, and goes to the main
-	 * slot as before.
+	 * THE PAIR'S USB RIGHT JOY-CON keeps its key to itself. g_link_key_*
+	 * is for the next BLE connection, the left Joy-Con's, and writing
+	 * the right's key there made the left fail its MIC check (0x3D) on
+	 * every reconnect.
 	 */
 	if (!conn && puck_usb_is_dual()) {
 		for (uint8_t i = 0; i < 16; i++) {
@@ -1030,14 +1023,11 @@ __maybe_unused static void pack_stick_xy(uint8_t *out3, uint16_t x12, uint16_t y
 }
 
 /*
- * THE LEFT JOY-CON'S MOTION, for the dual test: the 40-byte packed section
- * a real left Joy-Con sends, with the length 0x28 at [14] and the section
- * from [15]. The console takes nothing else from a Joy-Con here: a 30-byte
- * block, though the research notes list 30 as a length, left its motion
- * calibration waiting for a flat surface with the Steam Controller flat.
+ * THE LEFT JOY-CON'S MOTION, the 40-byte section a real left one sends,
+ * length 0x28 at [14] and the section from [15]. The console's calibration
+ * would not start on a 30-byte block.
  *
- * Decoded from a real left one under known movements (joycon2l_motion*.txt),
- * as bits of the section read little-endian:
+ * Decoded from a real left one (joycon2l_motion*.txt), as little-endian bits:
  *
  *   0..11    a clock, about 959 to the second
  *   12..19   its step since the last frame, 57 or 58
@@ -1050,14 +1040,9 @@ __maybe_unused static void pack_stick_xy(uint8_t *out3, uint16_t x12, uint16_t y
  *   229..276 gyro, sample 1: 16 bits each
  *   277..318 accelerometer, sample 2: 14 bits each
  *
- * Everything else is zero in every real frame. The gyro is about 3,400 to
- * the rad/s, 59 to the degree per second: four times the Steam Controller's
- * raw scale, and turning gravity in its reports the way it should on all
- * three axes.
- *
- * With these the console's motion calibration takes the Steam Controller
- * as a real Joy-Con: it calibrates lying still, waits while moved, and says
- * "not flat" on its side or face down.
+ * Everything else is zero. The gyro is about 3,400 to the rad/s, four times
+ * the Steam Controller's raw scale. With this the console calibrates the
+ * Steam Controller as a real Joy-Con.
  */
 #define LEFT_GYRO_SCALE 4
 
@@ -1098,12 +1083,10 @@ static void put_signed(uint8_t *m, unsigned lsb, unsigned width, int32_t v)
  * out, the largest, made positive; the three 21-bit fields at 37, 58 and
  * 79 hold the components after it, wrapping round, as 2^20 plus 2^20
  * times the component over 1/sqrt(2). Bit 32 is 1, 33 is 1 but for fast
- * turns, 36 is 0. A real capture decodes and encodes back bit for bit; its
- * steps follow its gyro (correlation 0.77, 0.66, 0.76). The left-out index
- * changes only once another component is clearly the larger, by about 0.02.
+ * turns, 36 is 0. The left-out index changes only once another component
+ * is larger by about 0.02.
  *
- * A real one seems to pull roll and pitch toward gravity as well; this one
- * turns by the gyro alone, so they drift with its bias.
+ * This one turns by the gyro alone, so roll and pitch drift with its bias.
  */
 static float left_q[4] = { 1.0f, 0.0f, 0.0f, 0.0f };
 static uint8_t left_q_idx;
@@ -1336,21 +1319,13 @@ static void build_report(uint8_t *report, uint16_t ts_next, uint16_t ts_step)
 	}
 
 	/*
-	 * NO SYNTHETIC STICK INPUT.
+	 * NO SYNTHETIC STICK INPUT, so the replay's resting value goes out.
 	 *
-	 * A real Joy-Con's reconnect reports carry no input at all. The stick
-	 * belongs to the Steam Controller over RF, so the replayed capture's
-	 * resting value is what goes out here.
-	 *
-	 * Except in the dual test with the Steam Controller live, as the left
-	 * Joy-Con: the left half of the controller, the left
-	 * stick and the left Joy-Con's buttons, as the capture of a real one
-	 * places them (joycon2l_capture_buttons.txt): [2] Down Right Left Up
-	 * L ZL Minus Stick from 0x01 up, [3] Capture at 0x01. Held sideways
-	 * in that capture, so Right 0x02 and Up 0x08 are certain and Down and
-	 * Left follow the research notes. The stick at the reach the USB
-	 * side's jc_axis() uses, around the 2048 the served calibration
-	 * declares.
+	 * Except as the pair's left Joy-Con with the Steam Controller live.
+	 * Then the left stick and buttons go where a real one puts them
+	 * (joycon2l_capture_buttons.txt), [2] Down Right Left Up L ZL Minus
+	 * Stick from 0x01 up, [3] Capture at 0x01. The stick uses jc_axis()'s
+	 * reach around 2048.
 	 */
 	if (puck_usb_is_dual() && rf_link_slot_live(0)) {
 		struct puck_input in;
@@ -1375,13 +1350,10 @@ static void build_report(uint8_t *report, uint16_t ts_next, uint16_t ts_step)
 		}
 
 		/*
-		 * [9..13] are the right's replayed bytes up to here, [13] 0x5F
-		 * among them. [9..12] are the mouse's movement, [13] its
-		 * surface: the console enables the mouse (mask 0x37), and a
-		 * real left then sends 0xFF there, lifted, and 0x08..0x0A with
-		 * the sensor on a surface (joycon2l_motion.txt). Anything else
-		 * says the Joy-Con lies on its rail as a mouse, and the motion
-		 * calibration never saw one lying flat.
+		 * [9..12] are the mouse's movement and [13] its surface. A real
+		 * left sends 0xFF, lifted, here (joycon2l_motion.txt). The
+		 * replay's 0x5F would say it lies on its rail, so the motion
+		 * calibration would never see it flat.
 		 */
 		memset(&report[9], 0, 4);
 		report[13] = 0xFF;
@@ -1401,12 +1373,8 @@ static bool reconnect_quiet(void)
 }
 
 /*
- * One input report for a transport that is not BLE. The USB Pro Controller
- * 2 identity sends exactly these 63 bytes as HID report 0x09, so both
- * transports carry the same stream from the same builder.
- *
- * The clock advances here for the same reason it does on a notify, and only
- * on a report the caller is actually going to send.
+ * One input report for USB, sent as HID report 0x09, from the same builder
+ * as BLE. The clock advances only on a report the caller will send.
  */
 void switch2_build_input_report(uint8_t *report)
 {
@@ -1421,29 +1389,17 @@ void switch2_build_input_report(uint8_t *report)
 /*
  * Stream at ~30 ms.
  *
- * The counters advance ONLY on a successful notify. Advancing them on a skipped
- * or failed send emits a report whose timestamp has jumped by a multiple of 48
- * while delta12 still claims 48, the same self-contradiction the synthesised
- * clock exists to prevent.
+ * The counters advance ONLY on a successful notify, or the timestamp jumps
+ * while delta12 still claims 48.
  *
- * THE DUAL TEST STREAMS AT 10 ms. This is its left Joy-Con, carrying the
- * left stick, and at 30 ms the stick updated 33 times a second against the
- * console's 5 ms link and the RF link's ~100 polls a second, which is as
- * often as the Steam Controller's input changes. Every other mode keeps
- * 30 ms: the wake's unlock presses are timed in reports.
+ * THE PAIR'S LEFT JOY-CON STREAMS AT 10 ms, so its stick keeps up with the
+ * RF link. Every other mode keeps 30 ms, since the wake's unlock presses
+ * are timed in reports. Its clock steps the milliseconds a report covers,
+ * like a real left's (joycon2l_motion.txt), and the wake's keeps 48.
  *
- * ITS CLOCK TICKS ONCE A MILLISECOND. A real left Joy-Con's motion clock
- * ran at 959 ticks a second, 58 a report at its 17 reports a second
- * (joycon2l_motion.txt), where the right one's replay steps 48 a report and
- * the step here was scaled from that. So the dual test steps the
- * milliseconds a report covers, 10 or 30. The wake's stream keeps 48.
- *
- * And only on the console's play link, an event every 5 ms. While it
- * registers it runs one at 15 ms, still sending setup commands, and the
- * answers go out over the same link as the reports: at 10 ms the reports
- * filled the transmit buffers, the last answers never left, and the console
- * hung up 23 s later without finishing. So the fast rate waits for an
- * interval of DUAL_FAST_INTERVAL_MAX or less.
+ * The fast rate waits for the 5 ms play link. On the 15 ms registration
+ * link the reports filled the transmit buffers, setup answers never left,
+ * and the console hung up. Hence DUAL_FAST_INTERVAL_MAX.
  */
 #define REPORT_MS		30
 #define REPORT_TS_STEP		48
@@ -1836,14 +1792,12 @@ static bool handle_phase6(struct bt_conn *conn, uint8_t cmd, uint8_t subcmd)
 }
 
 /*
- * THE SAME CEREMONY, FOR USB. A console plugged into a cable runs the
- * identical 0x15 exchange it runs over BLE, in the same order, and the
- * answers must be the same: a fixed constant fails the proof of knowledge
- * at LTK2 and the console drops the controller with nothing on screen.
+ * THE SAME CEREMONY, FOR USB. Over a cable the console runs the same 0x15
+ * exchange as over BLE and needs the same answers, or it drops the
+ * controller at LTK2.
  *
- * `data` is the command payload, the bytes after the 8-byte USB header,
- * which is where d + 25 points over GATT. The reply payload goes into
- * `out`, at most 17 bytes, and its length is returned.
+ * `data` is the payload after the 8-byte USB header (d + 25 over GATT).
+ * The reply goes into `out`, at most 17 bytes, and its length is returned.
  */
 size_t switch2_pair_reply(uint8_t subcmd, const uint8_t *data, size_t len,
 			  uint8_t *out)

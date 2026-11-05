@@ -14,30 +14,20 @@
  *   3  audio   streaming out, the headphone jack, 48 kHz stereo 16-bit
  *   4  audio   streaming in, the microphone
  *
- * Two imitations before this one got no traffic at all, first the HID
- * interface alone and then HID plus the vendor interface: the console rejected
- * them during enumeration. So this copies the whole shape.
+ * The console rejected HID alone and HID plus vendor during enumeration, so
+ * this copies the whole shape. Two differences remain.
  *
- * Two differences from the real thing, both forced for now:
- *
- *   - The audio endpoints. The nRF52840 has one isochronous endpoint pair, on
- *     endpoint 8, so they come out as 0x08 and 0x88 where the real one uses
- *     0x03 and 0x83. The audio function is descriptors only: nothing is played
- *     or recorded.
+ *   - The nRF52840's one isochronous pair is endpoint 8, but the descriptors
+ *     still say 0x03 and 0x83 (see the deviation below). Audio is
+ *     descriptors only.
  *   - No Microsoft OS descriptors, so Windows does not bind WinUSB to
- *     interface 1 by itself the way it does for the real one. The console does
- *     not use them.
+ *     interface 1 by itself. The console does not use them.
  *
- * WHAT THIS DOES TODAY: it enumerates as a Pro Controller 2 and records what
- * the host does with it. Nothing is answered on the vendor interface and no
- * input is sent yet. Command frames there are [cmd][0x91][transport][subcmd]..,
- * the same framing switch2_gatt.c answers over BLE, and a real controller's
- * replies are in reference/procon2/init_replies.txt.
+ * Vendor commands use the same framing switch2_gatt.c answers over BLE, and a
+ * real controller's replies are in reference/procon2/init_replies.txt.
  *
- * The puck has no console of its own in this identity, since the real device
- * has none, so what the host did is kept in NVS. Switch to dongle mode with the
- * back 4 + L1 + R1 chord, which brings the console back for one boot, and press
- * 's'.
+ * This identity has no serial console, so what the host did is kept in NVS.
+ * reference/procon2/bootsel.ps1 -Pro1 boots once with a console to read it.
  */
 
 #include <zephyr/kernel.h>
@@ -148,17 +138,12 @@ struct ns2_seen {
 static struct ns2_seen g_now = { .version = NS2_SEEN_VERSION };
 
 /*
- * THE RIGHT JOY-CON, A TEST. Set, this device answers everything that
- * names the model as a right Joy-Con 2: the identity reply, the info block,
- * the flash pages and the firmware info. The console decides the model
- * from those once per connection, and for a Joy-Con turns on the mouse
- * (features 0x37, where a Pro Controller 2 gets 0x27). Its report is the
- * Joy-Con's 0x08, the mouse pose while the right pad is in use.
+ * THE RIGHT JOY-CON. Set, every reply that names the model says right
+ * Joy-Con 2, and the console turns on the mouse (features 0x37, not 0x27).
+ * The report is the Joy-Con's 0x08.
  *
- * What the tests so far settled: changing the model mid-connection changes
- * how the console decodes buttons but never the model it registered, and
- * games go by the model, a lone right Joy-Con being half a pair to them.
- * So the switch is a new connection: see puck_usb_reattach().
+ * The console registers the model once per connection, so switching models
+ * means reconnecting. See puck_usb_reattach().
  */
 static bool g_jc;
 
@@ -187,13 +172,9 @@ static inline void bump(uint8_t *n)
 }
 
 /*
- * NEVER FROM THE USB PATH. A write to the settings partition blocks for
- * long enough that the console gives up waiting for its reply and retries:
- * recording the conversation was stopping the conversation.
- *
- * So the record is written from the work queue, a moment after the last
- * thing worth keeping, which also spares the partition when a host is
- * talking steadily.
+ * NEVER FROM THE USB PATH. A flash write blocks long enough that the console
+ * gives up on its reply and retries. So the record is saved from the work
+ * queue, a moment after the last change.
  */
 static void ns2_save_fn(struct k_work *work)
 {
@@ -280,14 +261,9 @@ static void ns2_record_setup(const struct usb_setup_packet *setup)
 }
 
 /*
- * THE WAY BACK IN. This identity has no console, so reflashing it otherwise
- * means a physical double-tap on the board. A host that can write a HID
- * output report can ask for the bootloader instead: report 2, the haptics
- * report, carrying this signature where a real one carries amplitudes.
- * Nothing a console sends looks like it. See reference/procon2/bootsel.ps1.
- *
- * The same GPREGRET magic main.c uses for the 'b' key; the bootloader reads
- * it on startup and puts up the UF2 drive.
+ * THE WAY BACK IN. This identity has no console, so a host asks for the
+ * bootloader with this signature in HID report 2, where a real one carries
+ * amplitudes. See reference/procon2/bootsel.ps1.
  */
 static const uint8_t NS2_BOOT_MAGIC[] = { 0x02, 'R', 'G', 'T', 'B', 'O', 'O', 'T' };
 #define DFU_MAGIC_UF2_RESET	0x57
@@ -331,11 +307,9 @@ static K_WORK_DELAYABLE_DEFINE(ns2_pro1, ns2_pro1_fn);
  *   [0] hf 0..7   [1] ha 0..5 << 2 | hf 8..9   [2] lf 0..3 << 4 | ha 6..9
  *   [3] la 0..1 << 6 | lf 4..9                  [4] la 2..9
  *
- * SDL encodes exactly this, and every report in the capture has one sample
- * per motor in that shape. Amplitude is linear, so a motor's level is the
- * louder band scaled to 16 bits, which is what rf_link_rumble() takes.
- * The console leaves the low band at 2 between effects; that and anything
- * as quiet counts as off, or the controller would never be told to stop.
+ * A motor's level is the louder band scaled to 16 bits for rf_link_rumble().
+ * The console leaves the low band at 2 between effects, so that quiet counts
+ * as off.
  */
 static uint16_t ns2_motor_level(const uint8_t *b)
 {
@@ -370,13 +344,9 @@ static void ns2_rumble(const uint8_t *data, size_t len)
 }
 
 /*
- * THE OTHER RUMBLE: 0x0A/0x02, "play vibration sample". The console's own
- * menus do not stream report 0x02 at all; a session spent testing vibration
- * showed three HID reports, all zero, and a run of 0A/02 with 01 then 00.
- * The controller plays built-in effects by number, and 00 stops one.
- *
- * The effects are the research notes' descriptions, approximated as one
- * level for a length of time: a Steam Controller cannot play the tones.
+ * THE OTHER RUMBLE: 0x0A/0x02, "play vibration sample". The console's menus
+ * play built-in effects by number instead of streaming report 0x02, and 00
+ * stops one. Each is approximated as one level for a time.
  */
 static void ns2_sample_stop_fn(struct k_work *work)
 {
@@ -675,14 +645,11 @@ void switch2_usb_dump(void)
  *   C0 02, 16 bytes   state, ending in the controller's Bluetooth address
  *   40 04, wValue 0x0276, no data   acknowledged, meaning unknown
  *
- * Device-addressed vendor requests never reach a class, which is why our
- * first attempts were configured and then ignored: the console asked, the
- * stack stalled, and it gave up. Captured from a real session, see
- * reference/procon2/console_usb_session.txt.
+ * Device-addressed vendor requests never reach a class, so they are answered
+ * here. See reference/procon2/console_usb_session.txt.
  *
- * The serial and Bluetooth address below are this puck's own, not the
- * captured unit's. The colors are the ones the settings hold, the same
- * values the Switch 1 identity serves from its flash block.
+ * The serial and Bluetooth address are this puck's own, and the colors come
+ * from the settings.
  */
 #define NS2_ADDR_CONTROLLER_INFO	0x00013000UL
 #define NS2_PID				0x2069
@@ -716,18 +683,11 @@ static uint8_t g_vreq_state[16] = {
 };
 
 /*
- * ONE IDENTITY, TOLD THE SAME WAY TWICE. The console asks who we are on
- * endpoint 0, and minutes later reads the controller info block out of
- * flash. Both carry a serial, a product id and the colors, and on a real
- * controller they agree.
- *
- * Ours did not: the descriptors and this reply said 2069, a Pro Controller
- * 2, while the flash block said 2066, a right Joy-Con, with a different
- * serial. Both now come from the block, and the product id in both is
- * forced to the identity the descriptors claim.
- *
- * Layouts line up, which is itself a hint they are the same record:
- * serial at offset 2 (14 bytes), product id at 20, colors at 25.
+ * ONE IDENTITY, TOLD THE SAME WAY TWICE. The endpoint 0 reply and the flash
+ * info block both carry a serial, a product id and the colors, and must
+ * agree. Both come from the block, with the product id forced to the one
+ * the descriptors claim. Serial at offset 2 (14 bytes), product id at 20,
+ * colors at 25.
  */
 /*
  * The flash a real Pro Controller 2 serves, stick calibration included.
@@ -738,18 +698,12 @@ static uint8_t g_vreq_state[16] = {
 /*
  * The factory stick calibration: nine bytes at 0x130A8 and 0x130E8, inside
  * the 0x13080 and 0x130C0 blocks at offset 0x28, packed as three 12-bit
- * pairs. CENTER FIRST, then two ranges, which is not the Switch 1 left
- * stick's order. The capture settles it: the captured unit's left stick
- * rests at 1978,2203 and its block opens 1962,2198; the right rests at
- * 2245,2154 and its block opens 2231,2150. The triples after are all
- * between 1514 and 1613, ranges and never a center.
+ * pairs. CENTER FIRST, then two ranges, unlike the Switch 1 left stick.
  *
- * The blocks go out exactly as the real controller's, and our sticks are
- * moved into ITS coordinates instead. A calibration describing our own
- * sticks (center 2048, range 1800) left them dead on the console, so this
- * serves one the console has certainly accepted before. NS2_STICK_REACH
- * stays inside the smallest range in either block, so full deflection
- * never asks for more travel than the calibration says there is.
+ * The blocks go out as the real controller's, and our sticks are mapped into
+ * its coordinates. A calibration of our own (center 2048, range 1800) left
+ * the sticks dead on the console. NS2_STICK_REACH stays inside the smallest
+ * range, so full deflection never overshoots.
  */
 #define NS2_ADDR_CAL_PRIMARY	0x00013080UL
 #define NS2_ADDR_CAL_SECONDARY	0x000130C0UL
@@ -771,15 +725,11 @@ static uint16_t ns2_axis(int16_t v, unsigned axis)
 
 /*
  * THE USER CALIBRATION AREA, 0x1FC000: motion at 0x00, the sticks at 0x40
- * and 0x60. Erased on a controller nobody has calibrated, and the one part
- * of flash the console writes, when it calibrates motion or the sticks.
- * It reads the stick part back on every startup.
+ * and 0x60. The one part of flash the console writes, when it calibrates,
+ * and reads back on every startup.
  *
- * Kept whole and persisted, so what the console wrote is what it reads
- * back, across a replug and a reboot. The write to the partition goes
- * through the work queue: from inside the USB callback it blocks long
- * enough for the console to give up on the reply, the trap HANDOFF.md
- * describes.
+ * Kept whole and persisted across replugs and reboots, and saved from the
+ * work queue for the same reason as the record above.
  */
 #define NS2_UCAL_ADDR	0x001FC000UL
 #define NS2_UCAL_LEN	0x80
@@ -1038,17 +988,11 @@ static const struct usb_desc_header *ns2_fs_desc[] = {
 #define EP_ADDR(d)	((d)[2])
 
 /*
- * THE ONE DEVIATION, PAPERED OVER. A real controller's audio streams live
- * on endpoints 0x03 and 0x83. The nRF52840 has a single isochronous pair,
- * on endpoint 8, so that is what the stack assigns, and the configuration
- * descriptor a host reads would differ from a real one in exactly two
- * bytes.
- *
- * These arrays ARE what the stack serves, so once the endpoints are
- * configured the two addresses are written back to the real values.
- * Nothing breaks while nobody streams audio: the addresses are only used
- * by a host that selects alternate setting 1, and neither Windows nor the
- * console does. The audio function is descriptors only.
+ * THE DEVIATION, PAPERED OVER. The stack puts audio on endpoint 8, the
+ * nRF52840's only isochronous pair, where a real controller uses 0x03 and
+ * 0x83. Once the endpoints are configured the descriptors are patched back
+ * to the real addresses. Only a host that selects alternate setting 1 would
+ * notice, and neither Windows nor the console does.
  */
 void switch2_usb_mask_iso(void)
 {
@@ -1127,8 +1071,7 @@ static int ns2_arm(struct usbd_class_data *const c_data, uint8_t ep, int busy_bi
  *   09 | 00 | 23 | 00 00 00 | B7 47 8C D4 48 86 | 30 00 00 ... 00
  *   id   seq  const  buttons   two sticks, 12 bits each   rest
  *
- * The sticks are the captured resting values for now. Nothing is paired to
- * this puck in the identity yet, so there is nothing else to report.
+ * The template every report starts from, sticks at the captured rest.
  */
 static const uint8_t NS2_REPORT_IDLE[64] = {
 	0x09, 0x00, 0x23, 0x00, 0x00, 0x00,
@@ -1149,18 +1092,14 @@ static uint8_t g_features;
 /*
  * The controller's state, in the shape report 0x09 wants.
  *
- * Buttons come from switch_pro_buttons_grips() rather than a second mapping of
- * their own: that one already guards the chords, decides HOME, and honors
- * the configured paddle targets, and a copy here would drift. Only the bit
- * positions differ, so this is a translation and nothing more.
+ * Buttons are switch_pro_buttons_grips() with the bits moved, so chords, HOME
+ * and paddle targets behave the same in both identities.
  *
  *   byte 0   RStick Plus ZR R  X Y A B
  *   byte 1   LStick Minus ZL L  Up Left Right Down
  *   byte 2   .      .     .  C  GL GR Capture Home
  *
- * The sticks pack the same way the Switch 1 report packs them, two 12-bit
- * axes into three bytes, but the values come from ns2_axis(), in the
- * captured controller's coordinates rather than centered on 2048.
+ * The sticks pack like the Switch 1 report, in ns2_axis() coordinates.
  */
 static uint16_t jc_axis(int16_t v);
 
@@ -1251,17 +1190,11 @@ static void ns2_live_input(uint8_t *report)
  *   bytes 24..27   accel Z /
  *   bytes 28..29   slow and constant, kept from the captured still frame
  *
- * How sure: the accelerometer is certain. At rest its length is 1 g in
- * every orientation the capture holds still in. The gyro fields wrap
- * through their whole range, which a magnetometer would not, and turning
- * the controller moves gravity the way these totals say, but only X has
- * enough clean samples to confirm the scale (0.88e-6 rad per count against
- * the 1.07e-6 that 2000 dps at 1 kHz predicts). Z's lowest bit could be
- * 103 rather than 104, which would make it half speed.
+ * The accelerometer is certain, 1 g at rest in every orientation. Only gyro
+ * X has enough clean samples to confirm its scale (0.88e-6 rad per count,
+ * against 1.07e-6 predicted), and Z's lowest bit could be 103, not 104.
  *
- * AXES. The Switch 1 frame comes from the same mapping the Switch 1
- * identity uses, and SDL's two drivers put the Switch 2 frame at
- * X2 = -Y1, Y2 = X1, Z2 = Z1.
+ * AXES. From the Switch 1 frame, X2 = -Y1, Y2 = X1, Z2 = Z1, as in SDL.
  */
 #define NS2_FEATURE_IMU		0x04
 
@@ -1348,13 +1281,9 @@ static void ns2_motion(uint8_t *m, bool mouse_pose, struct ns2_imu *st)
 }
 
 /*
- * ns2_motion()'s frame and scale, 4096 to the g, turned about X by the
- * angle the Steam Controller rests at on its grips: 10.2 degrees,
- * atan2(2908, 16090) off its own reading lying on a desk. A Joy-Con
- * there lies flat, and the console's motion calibration waits for a
- * flat one; tilted by those 10 degrees it never starts.
- *
- * The cos and sin of that angle, in Q15.
+ * ns2_motion()'s frame turned about X by the 10.2 degrees the Steam
+ * Controller rests at on a desk, so the console's motion calibration sees
+ * a flat Joy-Con and starts. The cos and sin, in Q15.
  */
 #define REST_COS 32246
 #define REST_SIN 5826
@@ -1390,29 +1319,22 @@ bool switch2_motion_left_samples(int16_t a[3][3], int16_t g[3][3])
 }
 
 /*
- * A RIGHT JOY-CON'S REPORT 0x08, for the g_jc test. From the branch, where
- * a right Joy-Con identity drew the console's cursor with exactly this:
+ * A RIGHT JOY-CON'S REPORT 0x08.
  *
  *   [1] counter  [2] power  [3] Stick Plus ZR R X Y A B  [4] SL SR . C . . . Home
  *   [5] 0x07  [6..8] stick  [9] flags  [10..13] mouse X, Y  [14] surface
  *   [15] NFC  [16] motion length  [17..] motion
  *
- * From the Steam Controller: the right stick, RB and RT as R and ZR, LB and
- * LT as SL and SR, Capture as C. The left trackpad drives the stick while
- * touched, the stick being the scroll wheel in mouse mode. The right
+ * RB and RT are R and ZR, LB and LT are SL and SR, Capture is C. The left
+ * trackpad drives the stick (the scroll wheel in mouse mode), and the right
  * trackpad is the mouse, its clicks ZR and R.
  *
- * PUT DOWN AND PICKED UP. A real Joy-Con used as a mouse lies on its rail
- * side, and its optical sensor reads a surface, 15 to 35, where held in
- * the hand it reads 0xFF, lifted. Both say so while the right pad is in
- * use, and neither otherwise, so the stick and motion are real then.
- * Holding the surface reading always, a game that had left mouse mode when
- * the pose changed (Star Fox) never saw the Joy-Con put down again and
- * never went back to it.
+ * PUT DOWN AND PICKED UP. While the right pad is in use the report says the
+ * Joy-Con is on a surface (15 to 35), and otherwise lifted (0xFF). Always
+ * on a surface, Star Fox never saw it put down again after a pose change.
  *
- * In use: touched, or lifted less than JC_MOUSE_TAIL_MS ago, so a flick's
- * glide and a click between swipes still land. A thumb on the right stick
- * ends it at once, as picking the Joy-Con up would.
+ * In use means touched or lifted under JC_MOUSE_TAIL_MS ago, so flicks and
+ * clicks between swipes land. A thumb on the right stick ends it at once.
  */
 #define JC_MOUSE_TAIL_MS	1500
 
@@ -1517,13 +1439,9 @@ static bool jc_mousing(void)
 static void ns2_build_report(uint8_t *report)
 {
 	/*
-	 * As the right Joy-Con: its own 0x08 with the mouse while the right
-	 * pad is in use, and otherwise the Pro Controller 2's 0x09, which has
-	 * room for the whole controller. The question this asks: with the
-	 * puck joined to a real left Joy-Con as a pair, does the console take
-	 * the left half's input from the right device's reports? The console
-	 * reads a report by its id whatever the model, so the left half's
-	 * fields arrive; whether a pair uses them is what is not known.
+	 * As the right Joy-Con, its own 0x08 while the right pad is in use,
+	 * and otherwise the Pro Controller 2's 0x09, which has room for the
+	 * whole controller.
 	 */
 	if (g_jc && jc_mousing()) {
 		jc_build_report(report, true);
@@ -1569,12 +1487,9 @@ static void ns2_build_report(uint8_t *report)
  * answers, and replies go back on bulk IN as
  * [cmd][0x01][00][subcmd][00][F8][00][00] then payload.
  *
- * The console retries a command it gets no answer to: four copies of
- * 03/0D arrived before it gave up, which is what this exists to stop.
- * Replies are the ones a real controller gave, from
- * reference/procon2/console_usb_session.txt and init_replies.txt. Anything
- * not known by name gets the bare acknowledgement, which is what most of
- * the captured replies are.
+ * The console retries anything left unanswered. Replies are a real
+ * controller's (reference/procon2), and unknown commands get the bare
+ * acknowledgement most captured replies are.
  */
 #define NS2_CMD_MEMORY		0x02
 #define NS2_CMD_INIT		0x03
@@ -1891,12 +1806,9 @@ static void ns2_send_bulk(struct usbd_class_data *c_data,
 }
 
 /*
- * ONE COMMAND FROM ONE OR MORE PACKETS. The bulk endpoint moves 64 bytes at
- * a time and a command can be longer: a flash write of 0x40 bytes is 80,
- * header, length and address included, and arrives as 64 and then 16. The
- * header's byte 5 says how much follows it, so packets are gathered until
- * that much has come. Taken one packet at a time, the tail of a motion
- * calibration was answered as a command of its own and the write was lost.
+ * ONE COMMAND FROM ONE OR MORE PACKETS. A 0x40-byte flash write is 80 bytes
+ * and arrives as 64 then 16, so packets are gathered until the length in
+ * header byte 5 has come.
  *
  * Returns the whole command and its length, or NULL while more is due.
  */
@@ -2112,12 +2024,9 @@ static void *ns2_get_desc(struct usbd_class_data *const c_data,
 }
 
 /*
- * Runs once the stack has numbered this class's interfaces, which is when the
- * two things it cannot fill in itself can be: the interface names, and the
- * audio control header, which lists its streaming interfaces by number.
- *
- * The configuration's own string is added before this, so the names land on
- * indices 5 and 6, which is where the real controller keeps them.
+ * Runs once the stack has numbered the interfaces, to fill in the interface
+ * names and the audio header's interface numbers. The names land on string
+ * indices 5 and 6, as on the real controller.
  */
 static int ns2_init(struct usbd_class_data *c_data)
 {

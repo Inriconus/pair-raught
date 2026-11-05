@@ -203,13 +203,10 @@ void rf_config(uint8_t ch)
 
 /*
  * HAND THE RADIO BACK TO THE BLE CONTROLLER, after using it between its
- * events (rf_link.c, raught_radio_idle_hook()). Zephyr's radio_stop() states
- * the contract: an application protocol sharing NRF_RADIO restores the
- * registers it used to their power-on values once it has stopped. These are
- * every register rf_config(), rf_set_addr() and the polls write, at the
- * nRF52840's reset values. The events are cleared too, and with them the
- * radio interrupt this caused, which would only reach the controller's
- * isr_race stub, but needs not reach anything.
+ * events (raught_radio_idle_hook()). Zephyr's radio_stop() asks a sharer to
+ * restore what it used, so every register rf_config(), rf_set_addr() and the
+ * polls write goes back to its reset value, and the events and the interrupt
+ * they raised are cleared.
  */
 void rf_radio_release(void)
 {

@@ -47,21 +47,15 @@ void puck_haptic_sweep(int slot, uint8_t haptic, uint16_t from_hz,
 void puck_haptic_stop(int slot, uint8_t haptic);
 
 /*
- * THE CHIMES, each stored as its own record and edited from the config page.
- * The limits are both what the firmware accepts and what the page is told
- * ($chime <name> get), so the page never carries its own copy.
+ * THE CHIMES, each its own record, edited from the config page. The page
+ * reads these limits with $chime <name> get.
  *
- * Each note sounds for ms, and the next one starts wait ms after it does. A
- * wait of 0 starts the next note with it, a chord across haptics, and a wait
- * longer than ms leaves a gap. hz 0 is a rest: nothing sounds, and the next
- * note starts ms later.
+ * Each note sounds for ms, and the next starts wait ms after it. A wait of 0
+ * makes a chord across haptics, and hz 0 is a rest.
  *
- * A note that vibrates brings a low buzz on the other rumble motor for as long
- * as it sounds. The controller's own rumble cannot do it: any tone, on any
- * haptic, was felt to cut it off, where two tones on two haptics play together.
- *
- * A note with a to_hz slides there from hz over its length, and its strength
- * is dB on top of the chime volume, never past medium.
+ * A vibrating note buzzes the other rumble motor while it sounds, since any
+ * tone cuts off the controller's own rumble. A to_hz slides there over the
+ * note, and strength is dB on the chime volume, never past medium.
  */
 enum puck_chime_id {
 	PUCK_CHIME_WAKE,	/* the QAM hold, before the wake */

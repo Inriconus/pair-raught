@@ -67,9 +67,8 @@ static const uint8_t RF_PAIR_BASE[4] = { 0x69, 0x62, 0x65, 0x78 };
  * Reacquire window. For this long after RF takes the radio (boot, or coming
  * back from a wake), while no slot is answering yet, dark slots are polled on
  * every pass and beaconed every RF_BOOST_BEACON_MS instead of 250 ms. The
- * throttle below exists to protect a LIVE slot from a stale bond's airtime,
- * and with nothing live yet there is nothing to protect. The controller was
- * dropped for the length of the wake, so this is exactly when it is looking.
+ * throttle protects a live slot, and with none live there is nothing to
+ * protect while the controller looks for the puck again.
  */
 #define RF_BOOST_MS        3000u
 #define RF_BOOST_BEACON_MS 50u
@@ -1004,23 +1003,17 @@ static uint8_t rf_poll_slot(int slot)
 }
 
 /*
- * SHARING THE RADIO WITH BLE. Normally the RF link and BLE take the radio in
- * turns, one switched off while the other runs. Shared, BLE stays up and the
- * RF link works between its events: the BLE controller calls
- * raught_radio_idle_hook() at the end of each one (patches/
- * lll-radio-idle-hook.patch), with the radio idle and nothing else allowed
- * to start until the hook returns.
+ * SHARING THE RADIO WITH BLE. Shared, BLE stays up and the RF link polls
+ * between its events, from raught_radio_idle_hook(), which the BLE
+ * controller calls with the radio idle (patches/lll-radio-idle-hook.patch).
  *
- * A console's connection to a Joy-Con runs an event every 5 ms, each taking
- * the radio for about a millisecond. An answered poll takes 0.48 ms on
- * average (rf_link_dump), so one fits in each gap with room to spare. The
- * hook polls at most every RF_SHARE_PERIOD_US, the rate the RF thread polls
- * at alone, and listens RF_SHARE_RX_WIN_US, shorter than alone, so even a
- * silent poll ends well before the next BLE event.
+ * A Joy-Con connection has an event every 5 ms of about 1 ms, and an
+ * answered poll takes 0.48 ms, so one fits each gap. The hook polls at most
+ * every RF_SHARE_PERIOD_US and listens RF_SHARE_RX_WIN_US, so even a silent
+ * poll ends before the next event.
  *
- * Only slot 0, the controller the identities read, and only the radio half
- * of a poll happens here, in the radio interrupt. The rest, decoding and
- * chords, waits for the RF thread, woken by g_share_sem.
+ * Only slot 0, and only the radio half of a poll, runs in the interrupt.
+ * Decoding and chords wait for the RF thread, woken by g_share_sem.
  */
 #define RF_SHARE_PERIOD_US	9500u
 #define RF_SHARE_RX_WIN_US	1000u

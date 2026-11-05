@@ -23,26 +23,16 @@
 #include <stdbool.h>
 
 /*
- * 3 added wake_sound, 4 chime_volume and 5 mode_sound, all carved out of
- * reserved[] so the record stays the same size, which it must: a record is only
- * read back if its length matches. An older record reads 0 in a field added
- * since, so loading one sets those to their defaults rather than trusting the
- * zero.
+ * New fields come out of reserved[], since a record is only read back if its
+ * length matches. An older record reads 0 in them, so loading sets defaults.
  *
- * 6 added usb_pro2, out of reserved[] like the rest.
- *
- * 7 added no fields. It shortened the press timing, the settle and the QAM
- * hold, and moves a record still holding the old defaults onto the new ones.
- *
- * 8 added no fields. It maps the back paddles and QAM by default, and fills
- * any of them still unmapped in an older record.
- *
- * 9 added face_by_position, out of reserved[]. Zero, by label, is both the
- * default and what an older record reads, so there is no migration.
- *
- * 10 added usb_pro2_mouse, the last reserved byte. Zero, off, is both the
- * default and what an older record reads. The next field grows the record,
- * which needs a load that accepts the shorter one.
+ *   3 to 5  wake_sound, chime_volume, mode_sound
+ *   6       usb_pro2
+ *   7       faster press timing, settle and QAM hold; old defaults move over
+ *   8       back paddles and QAM mapped by default where still unmapped
+ *   9       face_by_position, zero by default
+ *   10      usb_pro2_mouse, the last reserved byte. The next field grows
+ *           the record, which needs a load that accepts the shorter one.
  */
 #define PUCK_SETTINGS_VERSION 11
 
@@ -108,22 +98,18 @@ struct puck_settings {
 	/*
 	 * --- version 11 (the byte that was usb_pro2 from version 6) --------
 	 *
-	 * The controller type, PUCK_TYPE_*: what the puck is to a console at
-	 * every power-up until a chord or the config page picks another. A
-	 * version 10 record's usb_pro2 = 1 becomes the Pro Controller 2, and 0
-	 * the Switch 1 Pro Controller with its mouse, which it always had.
+	 * The controller type, PUCK_TYPE_*, kept until a chord or the config
+	 * page picks another. A version 10 usb_pro2 = 1 becomes the Pro
+	 * Controller 2, and 0 the Pro Controller with its mouse.
 	 */
 	uint8_t usb_type;
 
 	/*
 	 * --- version 9 ----------------------------------------------------
 	 *
-	 * How the Steam Controller's face buttons reach the console. 0, BY
-	 * LABEL: its A is the console's A, the way this has always worked. 1,
-	 * BY POSITION: each button does what the button in the same place on
-	 * a Nintendo controller does, so the bottom one is B and the left one
-	 * Y. The Steam Controller uses the Xbox layout, so the two disagree on
-	 * all four.
+	 * How the face buttons reach the console. 0, BY LABEL, A is A. 1, BY
+	 * POSITION, each does what the button in its place on a Nintendo
+	 * controller does, so the bottom one is B.
 	 */
 	uint8_t face_by_position;
 

@@ -2,13 +2,9 @@
  * Wake timing: where the time goes between a QAM hold and the controller
  * answering on RF again.
  *
- * Each step of a wake is stamped with k_uptime_get_32() as it happens. The
- * stamps cost nothing at the call site, so they can sit on the radio paths.
- * Printing and saving happen later on the system workqueue.
- *
- * The record is saved to NVS, because a puck plugged into the console has no
- * terminal. Plug it back into a PC and press 'l' on the console, or read the
- * copy printed at boot.
+ * Each step is stamped with k_uptime_get_32(), cheap enough for the radio
+ * paths, and printed and saved later from the workqueue. The record is kept
+ * in NVS. On a PC, press 'l' or read the copy printed at boot.
  */
 
 #ifndef PUCK_WAKE_TIMING_H
@@ -51,10 +47,8 @@ void wake_timing_dump(void);
  * Boot records: what USB and the radio did during each of the last three
  * boots, saved to NVS, so a power cut shows up as a boot of its own.
  *
- * A console that cuts dock power when it goes to sleep leaves a boot that
- * starts with no "configured" event, because the console is asleep and never
- * enumerates the puck. A console that keeps power on leaves a "suspended"
- * event and no new boot.
+ * A console that cuts power to sleep leaves a boot with no "configured"
+ * event. One that keeps power leaves a "suspended" event and no new boot.
  */
 #define BOOT_EV_RF_UP  0xF0	/* the radio went to RF */
 #define BOOT_EV_BLE_UP 0xF1	/* the radio went to BLE */
