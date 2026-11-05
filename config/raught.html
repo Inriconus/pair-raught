@@ -598,7 +598,7 @@
   showTab(savedTab);
 
   const statusEl = $('#status');
-  let port = null, writer = null, buf = '', waiters = [];
+  let port = null, writer = null, reader = null, buf = '', waiters = [];
   let limits = {}, targets = [], poll = null, busy = false;
 
   const setStatus = (msg, cls) => {
@@ -668,8 +668,18 @@
    * carrying its own copy would go quietly wrong against a firmware that moved
    * a limit, and the two are updated separately.
    */
+  /* Targets numbered 0 up with plain names, and every field with a range. */
+  const wholeFields = d =>
+    d.target.length > 1 &&
+    d.target.every((t, i) => new RegExp('^' + i + ',[a-z]+$').test(t)) &&
+    d.field.length > 0 && d.field.every(f => /^[\w.]+,\d+,\d+$/.test(f));
+
   async function describe() {
-    const d = await send('fields');
+    let d = await send('fields');
+    for (let tries = 0; !wholeFields(d) && tries < 2; tries++) {
+      d = await send('fields');
+    }
+    if (!wholeFields(d)) { throw new Error('the puck\'s settings list came back damaged'); }
     limits = {};
     for (const f of d.field) {
       const [key, min, max] = f.split(',');
@@ -2106,19 +2116,28 @@
   async function connect() {
     try {
       port = await navigator.serial.requestPort({});
-      await port.open({ baudRate: 115200 });
+      /* The default 255-byte buffer can lose a chunk of a long reply. */
+      await port.open({ baudRate: 115200, bufferSize: 65536 });
       /* Without DTR asserted the puck ignores every byte, silently. */
       await port.setSignals({ dataTerminalReady: true, requestToSend: true });
 
-      const dec = new TextDecoderStream();
-      port.readable.pipeTo(dec.writable).catch(() => {});
-      const reader = dec.readable.getReader();
+      /* A read error leaves a fresh port.readable, so reading carries on. */
+      const open = port;
       (async () => {
-        for (;;) {
-          let r;
-          try { r = await reader.read(); } catch (e) { break; }
-          if (r.done) { break; }
-          if (r.value) { feed(r.value); }
+        const dec = new TextDecoder();
+        while (port === open && open.readable) {
+          reader = open.readable.getReader();
+          try {
+            for (;;) {
+              const r = await reader.read();
+              if (r.done) { break; }
+              feed(dec.decode(r.value, { stream: true }));
+            }
+          } catch (e) {
+          } finally {
+            reader.releaseLock();
+            reader = null;
+          }
         }
       })();
 
@@ -2147,11 +2166,14 @@
     if (poll) { clearInterval(poll); poll = null; }
     waiters = [];
     buf = '';
-    if (port) {
+    const open = port;
+    port = null;
+    if (open) {
       try { writer.releaseLock(); } catch (e) {}
-      try { await port.close(); } catch (e) {}
+      try { if (reader) { await reader.cancel(); } } catch (e) {}
+      try { await open.close(); } catch (e) {}
     }
-    port = null; writer = null;
+    writer = null;
     $('#connect').textContent = 'Connect';
     $('#reload').disabled = true;
     $('#defaults').disabled = true;
