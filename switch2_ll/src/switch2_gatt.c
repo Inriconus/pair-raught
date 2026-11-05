@@ -617,13 +617,13 @@ static void derive_link_key(struct bt_conn *conn, const uint8_t *switch_ltk1_bod
 	/* Straight to flash. The console will expect this exact key on its next
 	 * connection, and that connection may well follow a dock power cut.
 	 *
-	 * The dual test's left Joy-Con is a second controller with a key of
-	 * its own, kept in its own slot: the main one holds the key the wake
-	 * uses, and the USB right Joy-Con's.
+	 * The pair's left Joy-Con is a second controller with a key of its own,
+	 * kept in its own slot, and saved only once its registration completes
+	 * (switch2_gatt_commit_dual_key()). A key saved here by an interrupted
+	 * registration made every later boot wait to be reconnected by a
+	 * console that never registered it.
 	 */
-	if (conn && puck_usb_is_dual()) {
-		switch2_store_save_key_dual(wire);
-	} else {
+	if (!(conn && puck_usb_is_dual())) {
 		switch2_store_save_key(wire);
 	}
 
@@ -979,6 +979,14 @@ void switch2_gatt_set_registering(bool on)
 {
 	g_press_mode = on ? PRESS_REGISTER : PRESS_NONE;
 	printk("  button policy -> %s\n", on ? "REGISTER (SL+SR)" : "NONE");
+}
+
+int switch2_gatt_commit_dual_key(void)
+{
+	if (!g_have_link_key) {
+		return -ENOENT;
+	}
+	return switch2_store_save_key_dual(g_link_key_wire);
 }
 
 /* Set when advertising was started AS a wake action, so the unlock sequence

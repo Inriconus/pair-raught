@@ -250,7 +250,9 @@ the console itself may not, depending on how it is being used.
 The console shows the type you picked. Buttons, both sticks, motion and rumble all work from here.
 
 For the Joy-Con pair, the left Joy-Con has to be registered once: open **Change Grip/Order** on the
-console and wait for the pair to appear. After that it reconnects on its own.
+console and wait for the pair to appear. After that it reconnects on its own. If the left Joy-Con never
+shows up there, hold the **four back paddles + L3 + R3** with Change Grip/Order open, which offers it for
+registration again.
 
 ### 4. Register with the console, for waking
 

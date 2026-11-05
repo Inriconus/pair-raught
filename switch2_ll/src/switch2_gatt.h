@@ -153,6 +153,9 @@ void switch2_gatt_begin_unlock(void);
  */
 void switch2_gatt_set_registering(bool on);
 
+/* Save the pair's left Joy-Con's key, once the console has registered it. */
+int switch2_gatt_commit_dual_key(void);
+
 /* Stop offering the stored link key, for a console that has forgotten the
  * puck and will register it afresh. Flash keeps it until a new one replaces it.
  */

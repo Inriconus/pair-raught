@@ -1438,6 +1438,9 @@ void switch2_registration_complete(void)
 	 */
 	if (puck_usb_is_dual()) {
 		printk("JOY-CON PAIR: left Joy-Con registered; staying on BLE\n");
+		if (switch2_gatt_commit_dual_key()) {
+			printk("JOY-CON PAIR: left Joy-Con key NOT saved\n");
+		}
 		g_dual_known = true;
 		return;
 	}
