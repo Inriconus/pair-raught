@@ -5,8 +5,8 @@
 # Pair-Raught
 
 Firmware for an nRF52840 that takes input from a Valve Steam Controller over Valve's own RF protocol and
-presents it to a Nintendo Switch 2 as a Pro Controller over USB. It also wakes the console from sleep over
-BLE.
+presents it to a Nintendo Switch 2 as a Pro Controller, a Switch 2 Pro Controller or a pair of Joy-Con. It
+also wakes the console from sleep over BLE.
 
 *Raught* is the past tense of *reach*. It reaches a console that is asleep, and it reaches across two
 systems that were never meant to touch.
@@ -16,21 +16,25 @@ Valve. Nintendo Switch, Joy-Con, Valve, Steam and Steam Controller are trademark
 
 ## What it does
 
-**Steam Controller in, Pro Controller out.** The controller pairs to the puck the way it pairs to Valve's
-own dongle, over RF. The console sees a Pro Controller on USB, with buttons, both sticks, motion, and
-rumble.
+**Steam Controller in, Nintendo controller out.** The controller pairs to the puck the way it pairs to
+Valve's own dongle, over RF. The console sees the controller type you picked, with buttons, both sticks,
+motion, and rumble.
 
 **Wakes a sleeping console.** Hold the QAM button (Quick Access Menu), the one with three dots between
-the trackpads. The puck hands its radio to BLE, wakes the console, and hands it straight back to RF.
-Waking is the point of the BLE support; it is not a general BLE controller mode.
+the trackpads, for half a second. The puck hands its radio to BLE, wakes the console, presses B to clear
+the lock screen, and hands the radio straight back to RF. It wakes from every controller type: any type
+but the Switch 2 Pro Controller restarts once as one to do it, then comes back as itself. Waking is the
+point of the BLE support; it is not a general BLE controller mode.
 
-**Chimes on the controller.** A short melody plays before a wake, and another before the puck reboots into
-a different USB identity, so a button held for seconds is not answered with silence. They play through the
-controller's own haptics: every note's pitch, length and haptic, and the volume of all of them, are set on
-the config page, and each chime can be turned off.
+**Chimes on the controller.** A short melody plays before a wake, and another before the puck restarts as a
+different controller type, so a button held for seconds is not answered with silence. They play through
+the controller's own haptics. Each type has its own chime, edited on the config page on a pitch-by-time
+graph: notes can overlap across haptics, slide, and add a buzz on the rumble motors, and a MIDI file can
+be imported as a starting point. Each chime can be turned off.
 
 **Controller types.** The puck is one of these to a console, kept across power-ups until another is
-picked, on the config page or by holding all four back paddles plus a face button for two seconds:
+picked, on the config page or by holding all four back paddles plus a face button for two seconds (the
+hold time is a setting):
 
 | Hold back 4 + | Type |
 |---|---|
@@ -42,17 +46,28 @@ picked, on the config page or by holding all four back paddles plus a face butto
 
 The Switch 2 Pro Controller is copied from a real one: the console draws it as one, and the upper back
 paddles (L4 and R4) become its GL and GR buttons. Sticks, motion with calibration, and rumble all work. It
-has no serial console and no mouse, since the real one has neither. The Steam dongle identity is how a
-controller gets paired to the puck through Steam in the first place.
+has no serial console and no mouse, since the real one has neither.
+
+The Joy-Con pair is two controllers from one puck: a right Joy-Con over USB and a left one over BLE,
+sharing the radio with the Steam Controller. The console treats them as one pair. While the right trackpad
+is touched, the right Joy-Con becomes a mouse the way a real one does lying on a table, which games such
+as Star Fox use. The left Joy-Con registers with the console once, the first time, from Change Grip/Order.
+
+The Steam dongle identity is how a controller gets paired to the puck through Steam in the first place.
+
+**Off is off.** In every controller type, with the Steam Controller turned off for a couple of seconds, the puck leaves USB, so the
+console frees its player slot, and comes back when the controller does. Steam + Y, held a quarter of a
+second, turns the controller off.
 
 **Configures itself.** In dongle mode the puck appears as a small read-only USB drive holding a config
 page. Open it in Chrome or Edge and it talks back to the puck over WebSerial. Nothing to install, and no
 copy of the page that can disagree with the firmware behind it.
 
 **Motion, rumble, and a trackpad mouse.** The IMU reaches the console and its calibration survives a power
-cycle. Rumble arrives from the console over USB and is relayed to the controller over RF. The right
-trackpad drives a USB mouse, which works in games that take one, such as Factorio. The console's own
-menus and Nintendo's games do not use a USB mouse.
+cycle. Rumble arrives from the console and is relayed to the controller over RF. In the "Pro Controller,
+with mouse" type the right trackpad drives a USB mouse, which works in games that take one, such as
+Factorio. The console's own menus and Nintendo's games do not use a USB mouse; games built for the
+Joy-Con mouse, such as Star Fox, need the Joy-Con pair.
 
 ## What you need
 
@@ -160,6 +175,12 @@ With the puck in dongle mode, open the config page and press **Update firmware**
 its bootloader, the `NICENANO` drive appears, and you copy the new `switch2_ll.uf2` onto it. No reset
 contacts needed.
 
+As a Switch 2 Pro Controller the puck has no drive and no serial port, so from a Windows PC run
+`tools/bootsel.ps1`, which asks it for the bootloader over USB. With `-Pro1` it restarts once as the
+Switch 1 Pro Controller instead, which has a serial port.
+
+    powershell -ExecutionPolicy Bypass -File tools/bootsel.ps1
+
 Otherwise, the same three steps as flashing. Reset the board twice as above, the bootloader drive comes
 back, and you copy the new `switch2_ll.uf2` onto it.
 
@@ -212,19 +233,24 @@ waits for the controller to answer over the radio. The error is that wait timing
 already on the puck by then. Unplug the controller, power it on away from the PC, and see whether the
 puck picks it up before pairing again.
 
-### 2. Switch to Pro Controller mode
+### 2. Pick a controller type
 
 Dongle mode is for pairing through Steam. A console understands the controller types.
 
-Hold the **four back paddles + B** on the Steam Controller (or **+ A** for a Switch 2 Pro Controller). The
-puck reboots as that controller and stays one on every power-up from then on.
+Hold the **four back paddles** on the Steam Controller plus the button for the type you want, for two
+seconds: **B** for a Pro Controller, **B + R1** for one with the trackpad mouse, **A** for a Switch 2 Pro
+Controller, **X** for a Joy-Con pair. The puck plays that type's chime, restarts as it, and stays one on
+every power-up from then on. The config page can pick the type too.
 
 ### 3. Connect to the Switch 2
 
 Plug the puck into a USB port on the console **that supplies power**. The dock's ports do. The port on
 the console itself may not, depending on how it is being used.
 
-The console should show a Pro Controller. Buttons, both sticks, motion and rumble all work from here.
+The console shows the type you picked. Buttons, both sticks, motion and rumble all work from here.
+
+For the Joy-Con pair, the left Joy-Con has to be registered once: open **Change Grip/Order** on the
+console and wait for the pair to appear. After that it reconnects on its own.
 
 ### 4. Register with the console, for waking
 
@@ -244,7 +270,12 @@ this takes and hands it back afterwards. The controller goes quiet meanwhile.
 reboots the puck into pairing mode, then open Change Grip/Order. The console has to be in Bluetooth range
 of the PC for this to work, which is why the chord exists.
 
-Once registered, holding QAM wakes the console from sleep.
+Once registered, holding QAM wakes the console from sleep, from any controller type. The config page
+shows **Console: Registered** once a console is stored; until then QAM does nothing.
+
+A Switch 2 Pro Controller also pairs with the console over USB as soon as it is plugged in, the way a
+real one does, and the puck keeps that key. Whether that alone is enough to wake has not been
+demonstrated yet, so register as above regardless.
 
 <details>
 <summary><b>Configuring</b></summary>
@@ -300,7 +331,8 @@ the board no worse off than it already is.
 
 Needs:
 
-- the nRF Connect SDK v3.4.0, and `nrfutil` with its `toolchain-manager` command
+- the nRF Connect SDK v3.4.0, and `nrfutil` with its `toolchain-manager` command, or, without `nrfutil`,
+  an SDK fetched with `west` and the Zephyr SDK toolchain (see the top of `build.sh`)
 - bash, which on Windows means Git Bash
 - `xxd`, which ships with Git for Windows and with vim, and on some Linux systems is a separate package
 - optionally `adafruit-nrfutil`, which lets the build also produce a serial-DFU `.zip`
@@ -345,9 +377,6 @@ the BLE work started from, captures of real controllers, and the scripts that tu
 Comments also cite "the research notes", the command list in
 [ndeadly/switch2_controller_research](https://github.com/ndeadly/switch2_controller_research),
 `commands.md`.
-
-`tools/bootsel.ps1` restarts a puck in the Pro Controller 2 identity, which has no serial console, into
-the UF2 bootloader. With `-Pro1` it boots once as the Switch 1 Pro Controller, which has one.
 
 </details>
 
