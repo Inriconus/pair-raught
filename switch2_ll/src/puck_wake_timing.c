@@ -263,6 +263,16 @@ void boot_record_rf_counts(uint32_t polls, uint32_t replies)
 			  MIN(replies, 0xFFFFu));
 }
 
+void boot_record_rf_crc(uint32_t bad)
+{
+	boot_record_value(BOOT_EV_RF_CRC, bad);
+}
+
+void boot_record_rf_cut(uint32_t cut)
+{
+	boot_record_value(BOOT_EV_RF_CUT, cut);
+}
+
 void boot_record_ble_reason(uint8_t reason)
 {
 	boot_record_value(BOOT_EV_BLE_REASON, reason);
@@ -383,6 +393,16 @@ static void boot_records_dump(void)
 			if (b->type[i] == BOOT_EV_RF_COUNTS) {
 				printk("  (then) RF shared: %u polls, %u replies\n",
 				       (unsigned)(v >> 16), (unsigned)(v & 0xFFFF));
+				continue;
+			}
+			if (b->type[i] == BOOT_EV_RF_CUT) {
+				printk("  (then) RF replies cut off by the window "
+				       "so far: %u\n", (unsigned)v);
+				continue;
+			}
+			if (b->type[i] == BOOT_EV_RF_CRC) {
+				printk("  (then) RF replies with a bad CRC so far: %u\n",
+				       (unsigned)v);
 				continue;
 			}
 			if (b->type[i] == BOOT_EV_RF_STALL) {

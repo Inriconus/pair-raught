@@ -54,8 +54,11 @@
  */
 static const uint8_t RF_PAIR_BASE[4] = { 0x69, 0x62, 0x65, 0x78 };
 
-/* Session channel. The beacon advertises it and the controller adopts it. */
-#define RF_SESS_CH 18
+/* Session channel, from the rf.channel setting. The beacon advertises it and
+ * the controller adopts it.
+ */
+#define RF_SESS_CH (g_cfg.rf_channel >= 2 && g_cfg.rf_channel <= 80 ? \
+		    g_cfg.rf_channel : 18)
 
 /* Poll reply window, microseconds. Fixed, not tunable. See rf_poll_slot(). */
 #define RF_RX_WIN_US 1200u
@@ -858,6 +861,11 @@ struct poll_time {
 
 static struct poll_time g_pt_reply, g_pt_silent;
 
+/* Replies the window closed on mid packet, which count as missed polls. A
+ * reply ends about 350 us into the window, so this stays at zero.
+ */
+static uint32_t g_rt_cut;
+
 static void poll_time_add(struct poll_time *p, uint32_t us)
 {
 	p->n++;
@@ -907,6 +915,7 @@ static uint8_t rf_poll_radio(int slot, uint32_t rx_win_us)
 			    RADIO_SHORTS_ADDRESS_RSSISTART_Msk |
 			    RADIO_SHORTS_DISABLED_RSSISTOP_Msk;
 	NRF_RADIO->EVENTS_END = 0;
+	NRF_RADIO->EVENTS_ADDRESS = 0;
 	NRF_RADIO->TASKS_RXEN = 1;
 
 	/* The reply returns EARLY on EVENTS_END, so this window is only paid in
@@ -916,6 +925,10 @@ static uint8_t rf_poll_radio(int slot, uint32_t rx_win_us)
 	 */
 	t0 = rf_micros();
 	while (!NRF_RADIO->EVENTS_END && (rf_micros() - t0) < rx_win_us) {
+	}
+
+	if (!NRF_RADIO->EVENTS_END && NRF_RADIO->EVENTS_ADDRESS) {
+		g_rt_cut++;
 	}
 
 	if (NRF_RADIO->EVENTS_END) {
@@ -1103,8 +1116,19 @@ bool rf_link_shared(void)
 /* While sharing, the poll and reply counts into the boot record. */
 void rf_link_note_counts(void)
 {
+	static uint32_t crc_noted, cut_noted;
+
 	if (g_shared) {
 		boot_record_rf_counts(g_share_polls, g_replies);
+		/* Garbled replies point to interference, missing ones do not. */
+		if (g_crc_bad != crc_noted) {
+			crc_noted = g_crc_bad;
+			boot_record_rf_crc(g_crc_bad);
+		}
+		if (g_rt_cut != cut_noted) {
+			cut_noted = g_rt_cut;
+			boot_record_rf_cut(g_rt_cut);
+		}
 	}
 }
 

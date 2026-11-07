@@ -130,6 +130,9 @@ void puck_settings_defaults(struct puck_settings *s)
 	s->chord_hold_ms = 2000;
 	s->wake_hold_ms = 500;		/* 1000 before version 7 */
 
+	/* The channel the puck has always used. */
+	s->rf_channel = 18;
+
 	/* Mouse. Lower divisor is faster; friction is the coast after release
 	 * only, since the cursor tracks one-to-one while a finger is down.
 	 */
@@ -269,7 +272,9 @@ void puck_settings_init(void)
 		 */
 		g_cfg.usb_type = g_cfg.usb_type ? PUCK_TYPE_PRO2
 						: PUCK_TYPE_PRO1_MOUSE;
-		g_cfg.unused_v10 = 0;
+	}
+	if (stored.version < 15) {
+		g_cfg.rf_channel = 18;
 	}
 	if (!fw_kept && stored.version >= 12) {
 		/* The versions as 12 and 13 kept them, the major from 13. */
@@ -432,6 +437,7 @@ static const struct cfg_field CFG_FIELDS[] = {
 	{ "chord.hold_ms",    &g_cfg.chord_hold_ms,    2, 250, 10000 },
 	{ "mouse.speed",      &g_cfg.mouse_div,        1, 1, 255 },
 	{ "mouse.glide",      &g_cfg.mouse_fric,       1, 0, 99 },
+	{ "rf.channel",       &g_cfg.rf_channel,       1, 2, 80 },
 	{ "rumble.enabled",   &g_cfg.rumble_enabled,   1, 0, 1 },
 	{ "rumble.strength",  &g_cfg.rumble_scale_pct, 1, 0, 255 },
 	{ "color.body.r",     &g_cfg.col_body[0],      1, 0, 255 },

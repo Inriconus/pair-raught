@@ -37,8 +37,9 @@
  *   12      the reported firmware versions, in the old unlock_mask
  *   13      the Pro Controller 2's major version, in the byte before them
  *   14      all three moved to struct puck_fw, the bytes unused
+ *   15      rf_channel in the old usb_pro2_mouse byte
  */
-#define PUCK_SETTINGS_VERSION 14
+#define PUCK_SETTINGS_VERSION 15
 
 struct puck_settings {
 	uint8_t version;
@@ -122,10 +123,13 @@ struct puck_settings {
 	uint8_t face_by_position;
 
 	/*
-	 * Version 10's usb_pro2_mouse, unused since 11: the Switch 2 refused a
-	 * Pro Controller 2 with a mouse. Kept so the record keeps its size.
+	 * --- version 15 (the byte that was usb_pro2_mouse in 10) -----------
+	 *
+	 * The RF session channel, 2400 + N MHz, which the beacon hands the
+	 * Steam Controller. 18 is inside Wi-Fi channel 1, so a busy network
+	 * there costs replies; another channel can be clearer.
 	 */
-	uint8_t unused_v10;
+	uint8_t rf_channel;
 };
 
 /* The controller types, g_cfg.usb_type. */

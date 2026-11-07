@@ -75,6 +75,8 @@ void wake_timing_dump(void);
 #define BOOT_EV_FAULT_LR   0xEB	/* a value: see boot_record_fault_addr() */
 #define BOOT_EV_BLE_STALL  0xEA	/* a value: see boot_record_ble_stall() */
 #define BOOT_EV_RF_STALL   0xE9	/* a value: see boot_record_rf_stall() */
+#define BOOT_EV_RF_CRC     0xE8	/* a value: see boot_record_rf_crc() */
+#define BOOT_EV_RF_CUT     0xE6	/* a value: see boot_record_rf_cut() */
 
 /* Once per boot, after storage is mounted. */
 void boot_record_init(void);
@@ -107,6 +109,12 @@ void boot_record_fault_addr(uint32_t pc, uint32_t lr);
 
 /* The RF link's poll and reply counts while sharing the radio, 16 bits each. */
 void boot_record_rf_counts(uint32_t polls, uint32_t replies);
+
+/* The replies so far that arrived with a bad CRC. */
+void boot_record_rf_crc(uint32_t bad);
+
+/* The replies so far cut off by the listening window. */
+void boot_record_rf_cut(uint32_t cut);
 
 /* The HCI reason a BLE link went down. */
 void boot_record_ble_reason(uint8_t reason);
