@@ -70,6 +70,8 @@
     border:1px solid var(--line); border-radius:.35rem;
     background:var(--bg); color:var(--ink); }
   input[type=number] { width:5.5rem; }
+  .fwver { gap:.2rem; font-variant-numeric:tabular-nums; }
+  .fwver input[type=number] { width:4rem; text-align:center; }
   select { width:9rem; }
   input[type=range] { width:11rem; accent-color:var(--accent); }
   input[type=checkbox] { width:1.15rem; height:1.15rem; accent-color:var(--accent); }
@@ -225,6 +227,21 @@
             <option value="3">Joy-Con pair</option>
           </select>
         </div>
+      </div>
+    </section>
+
+    <section data-tab="puck">
+      <h2>Reported firmware</h2>
+      <p class="why">The firmware version the console is told. If it ever offers to
+        update the controller, raise the version. The Joy-Con version is also
+        the one a wake reports. Applies at the next connection.</p>
+      <div class="row">
+        <label>Pro Controller 2</label>
+        <div class="ctl fwver"><input type="number" data-key="fw.pro2.major" min="0" max="255">.<input type="number" data-key="fw.pro2.minor" min="0" max="255">.<input type="number" data-key="fw.pro2.build" min="0" max="255"></div>
+      </div>
+      <div class="row">
+        <label>Joy-Con</label>
+        <div class="ctl fwver"><input type="number" data-key="fw.joycon.major" min="0" max="255">.<input type="number" data-key="fw.joycon.minor" min="0" max="255">.<input type="number" data-key="fw.joycon.build" min="0" max="255"></div>
       </div>
     </section>
 

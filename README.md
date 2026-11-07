@@ -249,6 +249,11 @@ the console itself may not, depending on how it is being used.
 
 The console shows the type you picked. Buttons, both sticks, motion and rumble all work from here.
 
+**If the console offers a controller update**, it has newer controller firmware than the version the puck
+reports. Accept it. The puck discards the update, raises its reported version to the next major version
+and restarts, the way a real controller does after an update, so the offer does not come back. The
+version can also be set by hand under **Reported firmware** on the config page.
+
 For the Joy-Con pair, the left Joy-Con has to be registered once: open **Change Grip/Order** on the
 console and wait for the pair to appear. After that it reconnects on its own. If the left Joy-Con never
 shows up there, hold the **four back paddles + L3 + R3** with Change Grip/Order open, which offers it for

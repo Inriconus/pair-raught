@@ -33,8 +33,12 @@
  *   9       face_by_position, zero by default
  *   10      usb_pro2_mouse, the last reserved byte. The next field grows
  *           the record, which needs a load that accepts the shorter one.
+ *   11      usb_type in that byte, usb_pro2_mouse unused again
+ *   12      the reported firmware versions, in the old unlock_mask
+ *   13      the Pro Controller 2's major version, in the byte before them
+ *   14      all three moved to struct puck_fw, the bytes unused
  */
-#define PUCK_SETTINGS_VERSION 11
+#define PUCK_SETTINGS_VERSION 14
 
 struct puck_settings {
 	uint8_t version;
@@ -42,7 +46,11 @@ struct puck_settings {
 	/* --- waking a sleeping console ------------------------------------ */
 	uint8_t wake_enabled;		/* 0 = the chord does nothing */
 	uint8_t unlock_enabled;		/* 0 = wake, but do not press anything */
-	uint16_t unlock_mask;		/* unused: the unlock always presses B */
+	/*
+	 * Versions 12 and 13 kept the reported firmware here, where unlock_mask
+	 * was. It moved to struct puck_fw in 14, which needed more room.
+	 */
+	uint8_t unused_v13[3];
 	uint8_t unlock_presses;		/* how many times to press it */
 	uint8_t unlock_delay;		/* reports to wait for the lock screen */
 	uint8_t unlock_down;		/* reports a press is held */
@@ -152,6 +160,21 @@ struct puck_colors {
 };
 
 extern struct puck_colors g_col;
+
+/*
+ * The firmware version the console is told, major, minor and build, over
+ * USB and BLE. A console with newer controller firmware offers an update,
+ * so raise it if one is ever offered. A record of its own, as the colors.
+ */
+#define PUCK_FW_VERSION 1
+
+struct puck_fw {
+	uint8_t version;
+	uint8_t pro2[3];
+	uint8_t jc[3];
+};
+
+extern struct puck_fw g_fw;
 
 /* The live settings. Read freely; change through puck_settings_save(). */
 extern struct puck_settings g_cfg;

@@ -8,6 +8,11 @@
 
 #include "puck_settings.h"
 #include "switch2_store.h"
+
+/* The version bytes took unlock_mask's place, so nothing after them moved. */
+BUILD_ASSERT(offsetof(struct puck_settings, unused_v13) == 3 &&
+	     offsetof(struct puck_settings, unlock_presses) == 6,
+	     "the settings record's layout moved");
 #include <zephyr/sys/reboot.h>
 #include "puck_hid.h"
 #include "puck_usb.h"
@@ -18,6 +23,21 @@
 
 struct puck_settings g_cfg;
 struct puck_colors g_col;
+struct puck_fw g_fw;
+
+/* 2.2.0 is the lowest Pro Controller 2 version a console took without
+ * offering an update. The Joy-Con's is above the captured 2.1.4, which one
+ * offered to update.
+ */
+static void puck_fw_defaults(struct puck_fw *f)
+{
+	static const uint8_t PRO2[3] = { 2, 2, 0 };
+	static const uint8_t JC[3] = { 2, 9, 0 };
+
+	f->version = PUCK_FW_VERSION;
+	memcpy(f->pro2, PRO2, sizeof(PRO2));
+	memcpy(f->jc, JC, sizeof(JC));
+}
 
 /*
  * The newer types' colors as they ship. The Pro Controller 2 as a real one
@@ -146,6 +166,7 @@ void puck_settings_defaults(struct puck_settings *s)
 void puck_settings_init(void)
 {
 	struct puck_settings stored;
+	bool fw_kept;
 
 	puck_settings_defaults(&g_cfg);
 
@@ -157,6 +178,11 @@ void puck_settings_init(void)
 	if (!switch2_store_load_colors(&g_col, sizeof(g_col)) ||
 	    g_col.version != PUCK_COLORS_VERSION) {
 		puck_colors_defaults(&g_col);
+	}
+	fw_kept = switch2_store_load_fw(&g_fw, sizeof(g_fw)) &&
+		  g_fw.version == PUCK_FW_VERSION;
+	if (!fw_kept) {
+		puck_fw_defaults(&g_fw);
 	}
 
 	if (!switch2_store_load_settings(&stored, sizeof(stored))) {
@@ -245,6 +271,16 @@ void puck_settings_init(void)
 						: PUCK_TYPE_PRO1_MOUSE;
 		g_cfg.unused_v10 = 0;
 	}
+	if (!fw_kept && stored.version >= 12) {
+		/* The versions as 12 and 13 kept them, the major from 13. */
+		g_fw.pro2[0] = stored.version >= 13 ? stored.unused_v13[0] : 1;
+		g_fw.pro2[1] = stored.unused_v13[1];
+		g_fw.pro2[2] = 0;
+		g_fw.jc[0] = 2;
+		g_fw.jc[1] = stored.unused_v13[2];
+		g_fw.jc[2] = 0;
+	}
+	memset(g_cfg.unused_v13, 0, sizeof(g_cfg.unused_v13));
 	g_cfg.version = PUCK_SETTINGS_VERSION;
 	printk("cfg: settings loaded (version %u)\n", stored.version);
 }
@@ -253,10 +289,12 @@ int puck_settings_save(void)
 {
 	g_cfg.version = PUCK_SETTINGS_VERSION;
 	g_col.version = PUCK_COLORS_VERSION;
-	if (switch2_store_save_settings(&g_cfg, sizeof(g_cfg))) {
+	g_fw.version = PUCK_FW_VERSION;
+	if (switch2_store_save_settings(&g_cfg, sizeof(g_cfg)) ||
+	    switch2_store_save_colors(&g_col, sizeof(g_col))) {
 		return -EIO;
 	}
-	return switch2_store_save_colors(&g_col, sizeof(g_col));
+	return switch2_store_save_fw(&g_fw, sizeof(g_fw));
 }
 
 void puck_settings_dump(void)
@@ -378,6 +416,12 @@ static const struct cfg_field CFG_FIELDS[] = {
 	{ "chime.mode",       &g_cfg.mode_sound,       1, 0, 1 },
 	{ "usb.type",         &g_cfg.usb_type,         1, 0, PUCK_TYPE_MAX },
 	{ "face.position",    &g_cfg.face_by_position, 1, 0, 1 },
+	{ "fw.pro2.major",    &g_fw.pro2[0],           1, 0, 255 },
+	{ "fw.pro2.minor",    &g_fw.pro2[1],           1, 0, 255 },
+	{ "fw.pro2.build",    &g_fw.pro2[2],           1, 0, 255 },
+	{ "fw.joycon.major",  &g_fw.jc[0],             1, 0, 255 },
+	{ "fw.joycon.minor",  &g_fw.jc[1],             1, 0, 255 },
+	{ "fw.joycon.build",  &g_fw.jc[2],             1, 0, 255 },
 	{ "wake.presses",     &g_cfg.unlock_presses,   1, 1, 20 },
 	{ "wake.delay",       &g_cfg.unlock_delay,     1, 0, 255 },
 	{ "wake.press_time",  &g_cfg.unlock_down,      1, 1, 255 },
@@ -483,6 +527,7 @@ static void cfg_restore_defaults(void)
 {
 	puck_settings_defaults(&g_cfg);
 	puck_colors_defaults(&g_col);
+	puck_fw_defaults(&g_fw);
 
 	printk("%s\n", CFG_BEGIN);
 	if (puck_settings_save()) {

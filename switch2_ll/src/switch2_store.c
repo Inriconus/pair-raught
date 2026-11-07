@@ -596,6 +596,25 @@ bool switch2_store_load_colors(void *col, size_t len)
 	return nvs_read(&fs, NVS_ID_COLORS, col, len) == (ssize_t)len;
 }
 
+/* The reported firmware versions, clear of the chimes' ids above 39. */
+#define NVS_ID_FW 48
+
+int switch2_store_save_fw(const void *fw, size_t len)
+{
+	if (!g_mounted) {
+		return -EIO;
+	}
+	return nvs_write(&fs, NVS_ID_FW, fw, len) < 0 ? -EIO : 0;
+}
+
+bool switch2_store_load_fw(void *fw, size_t len)
+{
+	if (!g_mounted) {
+		return false;
+	}
+	return nvs_read(&fs, NVS_ID_FW, fw, len) == (ssize_t)len;
+}
+
 /*
  * The chimes' notes (see puck_melody.h), one id each rather than part of the
  * settings record, which has to keep its size for older records to load.

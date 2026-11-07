@@ -59,7 +59,7 @@
 
 /* --- what the host did -------------------------------------------------- */
 
-#define NS2_SEEN_VERSION	13
+#define NS2_SEEN_VERSION	14
 #define NS2_SETUP_SLOTS		6
 #define NS2_ALT_SLOTS		4
 #define NS2_BULK_SLOTS		12
@@ -67,6 +67,8 @@
 #define NS2_VREQ_SLOTS		4
 #define NS2_FLASH_SLOTS		8
 #define NS2_SEQ_SLOTS		80
+#define NS2_FWU_SLOTS		6
+#define NS2_FWU_KEEP		64
 
 struct ns2_seen {
 	uint8_t version;
@@ -133,6 +135,12 @@ struct ns2_seen {
 	uint8_t sw_vreq;
 	uint8_t sw_flash;
 	uint16_t in_after;		/* input reports taken since the first */
+	/* The first firmware update packets (command 0x0D) in full, for what
+	 * the console tries to install: address, size, checksum, first chunk.
+	 */
+	uint8_t n_fwu;
+	uint8_t fwu_len[NS2_FWU_SLOTS];
+	uint8_t fwu[NS2_FWU_SLOTS][NS2_FWU_KEEP];
 };
 
 static struct ns2_seen g_now = { .version = NS2_SEEN_VERSION };
@@ -403,6 +411,13 @@ static void ns2_record_out(bool bulk, const uint8_t *data, size_t len)
 			q[1] = data[3];
 			q[2] = len > 8 ? data[8] : 0;
 		}
+		if (len >= 2 && data[0] == 0x0D && data[1] == 0x91 &&
+		    g_now.n_fwu < NS2_FWU_SLOTS) {
+			unsigned f = g_now.n_fwu++;
+
+			g_now.fwu_len[f] = (uint8_t)MIN(len, 255u);
+			memcpy(g_now.fwu[f], data, MIN(len, (size_t)NS2_FWU_KEEP));
+		}
 		ns2_save();
 	} else {
 		if (len >= sizeof(NS2_BOOT_MAGIC) &&
@@ -571,6 +586,18 @@ static void ns2_print(const char *what, const struct ns2_seen *s)
 		hexcat(line, sizeof(line), s->intr_hdr, 8);
 		printk("%s\n", line);
 	}
+
+	/* The update packets, 32 bytes a line. */
+	for (unsigned i = 0; i < MIN(s->n_fwu, NS2_FWU_SLOTS); i++) {
+		unsigned n = MIN(s->fwu_len[i], (uint8_t)NS2_FWU_KEEP);
+
+		for (unsigned at = 0; at < n; at += 32) {
+			snprintk(line, sizeof(line), "      update %u +%02u |",
+				 i + 1, at);
+			hexcat(line, sizeof(line), &s->fwu[i][at], MIN(32u, n - at));
+			printk("%s\n", line);
+		}
+	}
 }
 
 /*
@@ -677,6 +704,7 @@ static uint8_t g_vreq_identity[64] = {
 };
 
 static uint8_t g_vreq_state[16] = {
+	/* the firmware version, from g_fw when it is sent */
 	0x01, 0x01, 0x05, 0x00, 0x00, 0x00, 0x0C, 0x00, 0x00, 0x00,
 	/* Bluetooth address, filled in at boot */
 	0x9E, 0x2B, 0xAB, 0xAB, 0xA9, 0x3C,
@@ -886,8 +914,8 @@ static void ns2_vreq_fill(void)
 	memcpy(&g_vreq_state[10], puck_addr(), 6);
 
 	/* The same two answers as a right Joy-Con gives them, for g_jc:
-	 * all of its block, product and model bytes included, and the
-	 * firmware its 10/01 answer names, 2.1.4.
+	 * all of its block, product and model bytes included, and a
+	 * Joy-Con's major version. The rest of the version is the setting's.
 	 */
 	switch2_memory_build(NS2_ADDR_CONTROLLER_INFO, g_vreq_identity_jc,
 			     sizeof(g_vreq_identity_jc));
@@ -913,6 +941,9 @@ static int ns2_vreq_to_host(const struct usbd_context *const ctx,
 		len = sizeof(g_vreq_identity);
 		break;
 	case NS2_VREQ_STATE:
+		/* It opens with the firmware version, so the setting's. */
+		memcpy(g_vreq_state, g_fw.pro2, 3);
+		memcpy(g_vreq_state_jc, g_fw.jc, 3);
 		src = g_jc ? g_vreq_state_jc : g_vreq_state;
 		len = sizeof(g_vreq_state);
 		break;
@@ -1502,6 +1533,30 @@ static void ns2_build_report(uint8_t *report)
 static void ns2_send_bulk(struct usbd_class_data *c_data,
 			  const uint8_t *data, size_t len);
 
+/*
+ * A CONTROLLER UPDATE the console finished sending. The image is encrypted
+ * and names no version, so the puck steps past it instead: the next major
+ * version, saved, then a restart as a real controller does after updating.
+ * The console reads the new version when it reconnects.
+ */
+static void ns2_updated_fn(struct k_work *work)
+{
+	uint8_t *v = g_jc ? g_fw.jc : g_fw.pro2;
+
+	ARG_UNUSED(work);
+	if (v[0] < 255) {
+		v[0]++;
+		v[1] = 0;
+		v[2] = 0;
+	}
+	printk("ns2: update received, reporting %u.%u.%u from now on\n",
+	       v[0], v[1], v[2]);
+	(void)puck_settings_save();
+	k_sleep(K_MSEC(100));
+	sys_reboot(SYS_REBOOT_COLD);
+}
+static K_WORK_DELAYABLE_DEFINE(ns2_updated, ns2_updated_fn);
+
 static size_t ns2_reply(const uint8_t *cmd, size_t cmd_len, uint8_t *out)
 {
 	uint8_t c = cmd[0], sub = cmd[3];
@@ -1517,6 +1572,11 @@ static size_t ns2_reply(const uint8_t *cmd, size_t cmd_len, uint8_t *out)
 	out[6] = 0x00;
 	out[7] = 0x00;
 	n = 8;
+
+	/* 0D/07 ends an update. Restart once the acknowledgement is out. */
+	if (c == 0x0D && sub == 0x07) {
+		k_work_reschedule(&ns2_updated, K_MSEC(300));
+	}
 
 	if (c == NS2_CMD_INIT && sub == NS2_SUB_INIT_USB) {
 		/* 03 01 00 0D 00 F8 00 00 01 00 00 00 */
@@ -1696,6 +1756,9 @@ static size_t ns2_reply(const uint8_t *cmd, size_t cmd_len, uint8_t *out)
 		}
 		if (body != NULL) {
 			memcpy(&out[n], body, len);
+			if (c == 0x10 && sub == 0x01) {
+				memcpy(&out[n], g_fw.jc, 3);
+			}
 			return n + len;
 		}
 	}
@@ -1704,6 +1767,10 @@ static size_t ns2_reply(const uint8_t *cmd, size_t cmd_len, uint8_t *out)
 	for (unsigned i = 0; i < ARRAY_SIZE(NS2_CANNED); i++) {
 		if (NS2_CANNED[i].cmd == c && NS2_CANNED[i].sub == sub) {
 			memcpy(&out[n], NS2_CANNED[i].body, NS2_CANNED[i].len);
+			/* The firmware version, from the setting. */
+			if (c == 0x10 && sub == 0x01) {
+				memcpy(&out[n], g_fw.pro2, 3);
+			}
 			return n + NS2_CANNED[i].len;
 		}
 	}

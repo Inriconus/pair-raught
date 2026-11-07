@@ -1919,6 +1919,8 @@ static ssize_t wr_65a7(struct bt_conn *conn, const struct bt_gatt_attr *attr,
 		if (puck_usb_is_dual()) {
 			cmd10[3] = 0x00;
 		}
+		/* The firmware version, from the setting. */
+		memcpy(cmd10, g_fw.jc, 3);
 		send_response(conn, 0x10, 0x01, cmd10, sizeof(cmd10));
 	} else if (cmd == 0x16 && subcmd == 0x01) {
 		send_response(conn, 0x16, 0x01, ANNOUNCED_CMD16, sizeof(ANNOUNCED_CMD16));

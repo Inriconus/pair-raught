@@ -3,6 +3,9 @@
  * USB session with a real Pro Controller 2, captured with a Cynthion in
  * ndeadly/switch2_controller_research. Do not edit; regenerate instead.
  *
+ * The firmware version in 10/01 is replaced at reply time by the fw.pro2
+ * settings, so a console with newer controller firmware offers no update.
+ *
  * Payload only: switch2_usb.c builds the reply header. Flash reads and the
  * pairing ceremony are answered live and do not come from here.
  */

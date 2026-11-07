@@ -194,6 +194,10 @@ int switch2_store_space(size_t *free, size_t *total);
 int switch2_store_save_colors(const void *col, size_t len);
 bool switch2_store_load_colors(void *col, size_t len);
 
+/* The reported firmware versions' record, struct puck_fw. */
+int switch2_store_save_fw(const void *fw, size_t len);
+bool switch2_store_load_fw(void *fw, size_t len);
+
 /*
  * A chime's notes, one NVS id per chime (id is a puck_chime_id). Kept out of the
  * settings record, which has to keep its size for older records to load, and
