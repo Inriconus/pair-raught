@@ -50,8 +50,16 @@ void switch2_usb_bus_event(int type);
  */
 void switch2_usb_set_jc(bool jc);
 
+/* Save the diagnostic records held while BLE shared the radio. */
+void switch2_usb_flush(void);
+
 /* Whether this identity is answering as the right Joy-Con. */
 bool switch2_usb_jc(void);
+
+/* The left Joy-Con's rumble, an output report 0x01 as BLE writes it, played
+ * on the left side.
+ */
+void switch2_usb_rumble_left(const uint8_t *data, size_t len);
 
 /*
  * The Steam Controller's three newest distinct motion samples, oldest

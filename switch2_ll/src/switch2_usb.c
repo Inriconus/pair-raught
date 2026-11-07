@@ -328,27 +328,58 @@ static uint16_t ns2_motor_level(const uint8_t *b)
 	return amp <= 2 ? 0 : (uint16_t)(amp << 6);
 }
 
-/* What the controller was last told, by either path below. */
+/* What the controller was last told, by any path below. The Joy-Con pair
+ * sets each side from its own half, USB and BLE.
+ */
 static uint16_t g_rumble_l, g_rumble_r;
+static K_MUTEX_DEFINE(g_rumble_lock);
+
+static void ns2_rumble_side(int side, uint16_t level)
+{
+	uint16_t l, r;
+
+	k_mutex_lock(&g_rumble_lock, K_FOREVER);
+	l = side > 0 ? g_rumble_l : level;
+	r = side < 0 ? g_rumble_r : level;
+	/* the relay shares the poll, so only changes */
+	if (l != g_rumble_l || r != g_rumble_r) {
+		g_rumble_l = l;
+		g_rumble_r = r;
+		rf_link_rumble(0, l, r);
+	}
+	k_mutex_unlock(&g_rumble_lock);
+}
 
 static void ns2_rumble_set(uint16_t l, uint16_t r)
 {
-	if (l == g_rumble_l && r == g_rumble_r) {
-		return;			/* the relay shares the poll; only changes */
+	k_mutex_lock(&g_rumble_lock, K_FOREVER);
+	if (l != g_rumble_l || r != g_rumble_r) {
+		g_rumble_l = l;
+		g_rumble_r = r;
+		rf_link_rumble(0, l, r);
 	}
-	g_rumble_l = l;
-	g_rumble_r = r;
-	rf_link_rumble(0, l, r);
+	k_mutex_unlock(&g_rumble_lock);
 }
 
+/* A Joy-Con's output report 0x01 carries its one motor where the Pro
+ * Controller 2's 0x02 carries the left, so the right Joy-Con plays it on the
+ * right.
+ */
 static void ns2_rumble(const uint8_t *data, size_t len)
 {
-	if (len < 0x17 || data[0] != 0x02) {
-		return;
+	if (len >= 0x17 && data[0] == 0x02) {
+		ns2_rumble_set(ns2_motor_level(&data[2]),
+			       ns2_motor_level(&data[0x12]));
+	} else if (len >= 7 && data[0] == 0x01 && g_jc) {
+		ns2_rumble_side(1, ns2_motor_level(&data[2]));
 	}
+}
 
-	ns2_rumble_set(ns2_motor_level(&data[2]),
-		       ns2_motor_level(&data[0x12]));
+void switch2_usb_rumble_left(const uint8_t *data, size_t len)
+{
+	if (len >= 7) {
+		ns2_rumble_side(-1, ns2_motor_level(&data[2]));
+	}
 }
 
 /*

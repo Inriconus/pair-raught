@@ -327,6 +327,29 @@ static ssize_t wr(struct bt_conn *conn, const struct bt_gatt_attr *attr,
 	return len;
 }
 
+/*
+ * The left Joy-Con's rumble, output report 0x01 with its ID as 00, on the
+ * vibration characteristic or ahead of a command on 0x0016. A zero header
+ * carries none. Not logged, since it streams.
+ */
+static void left_rumble(const uint8_t *d, uint16_t len)
+{
+	if (puck_usb_is_dual() && len >= 7 && d[1] != 0) {
+		switch2_usb_rumble_left(d, len);
+	}
+}
+
+static ssize_t wr_vib(struct bt_conn *conn, const struct bt_gatt_attr *attr,
+		      const void *buf, uint16_t len, uint16_t offset, uint8_t flags)
+{
+	g_last_write_ms = k_uptime_get_32();
+	wake_timing_write(bt_gatt_attr_get_handle(attr));
+	if (offset == 0) {
+		left_rumble(buf, len);
+	}
+	return len;
+}
+
 /* ---- Handshake ---------------------------------------------------------- */
 
 /* Defined below; replies notify from one of its attributes. */
@@ -1895,6 +1918,7 @@ static ssize_t wr_65a7(struct bt_conn *conn, const struct bt_gatt_attr *attr,
 	bool answered = true;
 
 	hexdump("ATT WRITE", bt_gatt_attr_get_handle(attr), buf, len);
+	left_rumble(d, MIN(len, 17));
 
 	if (len < 25) {
 		printk("  handshake frame shorter than 25 bytes: not the known shape\n");
@@ -2063,7 +2087,7 @@ static struct bt_gatt_attr switch2_attrs[] = {
 	 */
 	BT_GATT_CHARACTERISTIC(UUID_VIBRATION_PRO,
 			       BT_GATT_CHRC_WRITE_WITHOUT_RESP,
-			       BT_GATT_PERM_WRITE, NULL, wr, &val_vib),
+			       BT_GATT_PERM_WRITE, NULL, wr_vib, &val_vib),
 
 	/* 3. COMMAND_WRITE */
 	BT_GATT_CHARACTERISTIC(UUID_COMMAND_WRITE,
