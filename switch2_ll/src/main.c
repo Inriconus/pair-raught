@@ -800,6 +800,7 @@ static void enter_rf_mode(void)
 
 	/* The Joy-Con pair shared the radio while BLE was up; alone now. */
 	rf_link_share_stop();
+	switch2_usb_flush();
 
 	rf_config(RF_PAIR_CH);
 	printk("  radio configured: 2Mbit, ch%u, CRC16/0x11021, addr \"ibex\"+0x%02X\n",

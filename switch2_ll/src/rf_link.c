@@ -980,10 +980,20 @@ static void rf_imu_on(int slot, bool connected_now)
 static void rf_poll_process(int slot, uint8_t rxlen)
 {
 	bool was_live = rf_link_slot_live(slot);
+	uint32_t now = k_uptime_get_32();
+	static unsigned stalls;
+
+	/* Gaps long enough for the console to see a held button, a few per
+	 * boot.
+	 */
+	if (was_live && now - g_link_ms[slot] >= 100 && stalls < 20) {
+		stalls++;
+		boot_record_rf_stall(now - g_link_ms[slot], rf_link_shared());
+	}
 
 	puck_trace_stage(TR_RF_LIVE);
 	wake_timing_mark(WT_RF_LIVE);
-	g_link_ms[slot] = k_uptime_get_32();
+	g_link_ms[slot] = now;
 	rf_imu_on(slot, !was_live);
 	g_replies++;
 	if (rfrx[2] == 0xF1) {

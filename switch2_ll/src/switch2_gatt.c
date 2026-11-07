@@ -1460,8 +1460,14 @@ void switch2_gatt_dump_sent(void)
 	printk("\n");
 }
 
+#define STALL_MS	100
+#define STALLS_KEPT	20
+
 static void report_thread(void *a, void *b, void *c)
 {
+	uint32_t ok_at = 0, sent_at, send_max = 0;
+	unsigned stalls = 0;
+
 	ARG_UNUSED(a); ARG_UNUSED(b); ARG_UNUSED(c);
 
 	while (1) {
@@ -1494,6 +1500,7 @@ static void report_thread(void *a, void *b, void *c)
 		}
 
 		if (!g_streaming || !g_stream_conn) {
+			ok_at = 0;
 			/* 10 ms while a console is connected, so the stream opens
 			 * close to when it is due rather than up to 50 ms later.
 			 */
@@ -1504,9 +1511,25 @@ static void report_thread(void *a, void *b, void *c)
 		ts_next = (g_imu_ts12 + ts_step) & 0x0FFF;
 		build_report(report, ts_next, ts_step);
 
+		sent_at = k_uptime_get_32();
 		err = bt_gatt_notify(g_stream_conn,
 				     &switch2_attrs[ATTR_D5A9_VALUE],
 				     report, sizeof(report));
+		send_max = MAX(send_max, k_uptime_get_32() - sent_at);
+		if (!err) {
+			uint32_t now = k_uptime_get_32();
+
+			/* Pauses long enough for the console to see a held
+			 * button, a few per boot.
+			 */
+			if (ok_at && now - ok_at >= STALL_MS &&
+			    stalls < STALLS_KEPT) {
+				stalls++;
+				boot_record_ble_stall(now - ok_at, send_max);
+			}
+			ok_at = now;
+			send_max = 0;
+		}
 		if (err) {
 			/* Do NOT advance anything on a failure. */
 			static uint32_t fails;

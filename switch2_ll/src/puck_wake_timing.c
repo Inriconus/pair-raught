@@ -9,6 +9,7 @@
 #include "puck_wake_timing.h"
 #include "puck_settings.h"
 #include "switch2_store.h"
+#include "puck_usb.h"
 
 #define WT_VERSION 2
 #define WT_WRITES  16
@@ -160,6 +161,31 @@ static void boot_save_fn(struct k_work *work)
 
 static K_WORK_DELAYABLE_DEFINE(g_boot_save_work, boot_save_fn);
 
+/*
+ * Batched. Held for the whole of a Joy-Con pair boot, whose left Joy-Con
+ * stalls while a save on a nearly full store erases a flash page.
+ * boot_record_flush() saves it once sharing ends or before a reboot.
+ */
+static bool g_boot_dirty;
+
+static void boot_save_later(void)
+{
+	if (puck_usb_is_dual()) {
+		g_boot_dirty = true;
+	} else {
+		k_work_reschedule(&g_boot_save_work, K_MSEC(1000));
+	}
+}
+
+void boot_record_flush(void)
+{
+	if (g_boot_dirty || k_work_delayable_is_pending(&g_boot_save_work)) {
+		k_work_cancel_delayable(&g_boot_save_work);
+		g_boot_dirty = false;
+		switch2_store_save_boot_records(g_boots, sizeof(g_boots));
+	}
+}
+
 void boot_record_init(void)
 {
 	if (!switch2_store_load_boot_records(g_boots, sizeof(g_boots))) {
@@ -185,8 +211,8 @@ void boot_record_event(uint8_t type)
 	b->ms[i] = k_uptime_get_32();
 	b->total++;
 
-	/* Batched: a bus reset, a configuration and a resume arrive together. */
-	k_work_reschedule(&g_boot_save_work, K_MSEC(1000));
+	/* A bus reset, a configuration and a resume arrive together. */
+	boot_save_later();
 }
 
 /*
@@ -207,7 +233,7 @@ static void boot_record_value(uint8_t type, uint32_t value)
 	b->type[i] = type;
 	b->ms[i] = value;
 	b->total++;
-	k_work_reschedule(&g_boot_save_work, K_MSEC(1000));
+	boot_save_later();
 }
 
 void boot_record_params(uint16_t interval, uint16_t latency, uint16_t timeout)
@@ -240,6 +266,18 @@ void boot_record_rf_counts(uint32_t polls, uint32_t replies)
 void boot_record_ble_reason(uint8_t reason)
 {
 	boot_record_value(BOOT_EV_BLE_REASON, reason);
+}
+
+void boot_record_rf_stall(uint32_t gap_ms, bool shared)
+{
+	boot_record_value(BOOT_EV_RF_STALL, MIN(gap_ms, 0xFFFFu) |
+			  ((uint32_t)shared << 16));
+}
+
+void boot_record_ble_stall(uint32_t gap_ms, uint32_t send_ms)
+{
+	boot_record_value(BOOT_EV_BLE_STALL, MIN(gap_ms, 0xFFFFu) |
+			  ((uint32_t)MIN(send_ms, 0xFFFFu) << 16));
 }
 
 void boot_record_command(uint8_t cmd, uint8_t subcmd, uint8_t arg,
@@ -345,6 +383,18 @@ static void boot_records_dump(void)
 			if (b->type[i] == BOOT_EV_RF_COUNTS) {
 				printk("  (then) RF shared: %u polls, %u replies\n",
 				       (unsigned)(v >> 16), (unsigned)(v & 0xFFFF));
+				continue;
+			}
+			if (b->type[i] == BOOT_EV_RF_STALL) {
+				printk("  (then) Steam Controller silent %u ms%s\n",
+				       (unsigned)(v & 0xFFFF),
+				       (v >> 16) ? ", sharing with BLE" : "");
+				continue;
+			}
+			if (b->type[i] == BOOT_EV_BLE_STALL) {
+				printk("  (then) BLE reports paused %u ms, the "
+				       "longest send %u ms\n",
+				       (unsigned)(v & 0xFFFF), (unsigned)(v >> 16));
 				continue;
 			}
 			if (b->type[i] == BOOT_EV_BLE_REASON) {

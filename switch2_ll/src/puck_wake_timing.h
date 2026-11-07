@@ -73,9 +73,14 @@ void wake_timing_dump(void);
 #define BOOT_EV_MEMREAD    0xED	/* a value: see boot_record_memory_read() */
 #define BOOT_EV_FAULT_PC   0xEC	/* a value: see boot_record_fault_addr() */
 #define BOOT_EV_FAULT_LR   0xEB	/* a value: see boot_record_fault_addr() */
+#define BOOT_EV_BLE_STALL  0xEA	/* a value: see boot_record_ble_stall() */
+#define BOOT_EV_RF_STALL   0xE9	/* a value: see boot_record_rf_stall() */
 
 /* Once per boot, after storage is mounted. */
 void boot_record_init(void);
+
+/* Save the records now if any are waiting, held while BLE shared the radio. */
+void boot_record_flush(void);
 
 /* A usbd_msg_type, or one of BOOT_EV_*. Call from thread context. */
 void boot_record_event(uint8_t type);
@@ -105,6 +110,12 @@ void boot_record_rf_counts(uint32_t polls, uint32_t replies);
 
 /* The HCI reason a BLE link went down. */
 void boot_record_ble_reason(uint8_t reason);
+
+/* A pause in the BLE report stream, and the longest single send in it. */
+void boot_record_ble_stall(uint32_t gap_ms, uint32_t send_ms);
+
+/* A pause in the Steam Controller's replies, and whether BLE shared the radio. */
+void boot_record_rf_stall(uint32_t gap_ms, bool shared);
 
 /*
  * A handshake command from the console, with the first byte of its data and

@@ -59,7 +59,7 @@
 
 /* --- what the host did -------------------------------------------------- */
 
-#define NS2_SEEN_VERSION	14
+#define NS2_SEEN_VERSION	15
 #define NS2_SETUP_SLOTS		6
 #define NS2_ALT_SLOTS		4
 #define NS2_BULK_SLOTS		12
@@ -67,8 +67,6 @@
 #define NS2_VREQ_SLOTS		4
 #define NS2_FLASH_SLOTS		8
 #define NS2_SEQ_SLOTS		80
-#define NS2_FWU_SLOTS		6
-#define NS2_FWU_KEEP		64
 
 struct ns2_seen {
 	uint8_t version;
@@ -135,12 +133,6 @@ struct ns2_seen {
 	uint8_t sw_vreq;
 	uint8_t sw_flash;
 	uint16_t in_after;		/* input reports taken since the first */
-	/* The first firmware update packets (command 0x0D) in full, for what
-	 * the console tries to install: address, size, checksum, first chunk.
-	 */
-	uint8_t n_fwu;
-	uint8_t fwu_len[NS2_FWU_SLOTS];
-	uint8_t fwu[NS2_FWU_SLOTS][NS2_FWU_KEEP];
 };
 
 static struct ns2_seen g_now = { .version = NS2_SEEN_VERSION };
@@ -192,9 +184,20 @@ static void ns2_save_fn(struct k_work *work)
 
 static K_WORK_DELAYABLE_DEFINE(ns2_save_work, ns2_save_fn);
 
+/*
+ * Held for the whole of a Joy-Con pair boot, as the boot records are: a
+ * save on a nearly full store erases a flash page, and the left Joy-Con
+ * stalls while it does.
+ */
+static bool g_ns2_dirty;
+
 static void ns2_save(void)
 {
-	k_work_reschedule(&ns2_save_work, K_MSEC(250));
+	if (puck_usb_is_dual()) {
+		g_ns2_dirty = true;
+	} else {
+		k_work_reschedule(&ns2_save_work, K_MSEC(250));
+	}
 }
 
 /* For the moments that cannot wait: the identity is about to be dropped,
@@ -203,7 +206,16 @@ static void ns2_save(void)
 static void ns2_save_now(void)
 {
 	k_work_cancel_delayable(&ns2_save_work);
+	g_ns2_dirty = false;
 	switch2_store_save_ns2(&g_now, sizeof(g_now));
+}
+
+void switch2_usb_flush(void)
+{
+	if (g_ns2_dirty || k_work_delayable_is_pending(&ns2_save_work)) {
+		ns2_save_now();
+	}
+	boot_record_flush();
 }
 
 /* The report switched to `id`: mark it, and keep the counters at the first. */
@@ -289,6 +301,7 @@ static void ns2_boot_fn(struct k_work *work)
 	ARG_UNUSED(work);
 
 	printk("usb: bootloader asked for over HID\n");
+	switch2_usb_flush();
 	nrf_power_gpregret_set(NRF_POWER, 0, DFU_MAGIC_UF2_RESET);
 	NVIC_SystemReset();
 }
@@ -299,6 +312,7 @@ static void ns2_pro1_fn(struct k_work *work)
 
 	printk("usb: asked over HID to come back as a Pro Controller, one boot\n");
 	switch2_store_save_usb_mode(PUCK_USB_MODE_PRO1);
+	switch2_usb_flush();
 	k_sleep(K_MSEC(150));
 	sys_reboot(SYS_REBOOT_COLD);
 }
@@ -441,13 +455,6 @@ static void ns2_record_out(bool bulk, const uint8_t *data, size_t len)
 			q[0] = data[0];
 			q[1] = data[3];
 			q[2] = len > 8 ? data[8] : 0;
-		}
-		if (len >= 2 && data[0] == 0x0D && data[1] == 0x91 &&
-		    g_now.n_fwu < NS2_FWU_SLOTS) {
-			unsigned f = g_now.n_fwu++;
-
-			g_now.fwu_len[f] = (uint8_t)MIN(len, 255u);
-			memcpy(g_now.fwu[f], data, MIN(len, (size_t)NS2_FWU_KEEP));
 		}
 		ns2_save();
 	} else {
@@ -616,18 +623,6 @@ static void ns2_print(const char *what, const struct ns2_seen *s)
 		snprintk(line, sizeof(line), "      HID out %u |", s->intr_len);
 		hexcat(line, sizeof(line), s->intr_hdr, 8);
 		printk("%s\n", line);
-	}
-
-	/* The update packets, 32 bytes a line. */
-	for (unsigned i = 0; i < MIN(s->n_fwu, NS2_FWU_SLOTS); i++) {
-		unsigned n = MIN(s->fwu_len[i], (uint8_t)NS2_FWU_KEEP);
-
-		for (unsigned at = 0; at < n; at += 32) {
-			snprintk(line, sizeof(line), "      update %u +%02u |",
-				 i + 1, at);
-			hexcat(line, sizeof(line), &s->fwu[i][at], MIN(32u, n - at));
-			printk("%s\n", line);
-		}
 	}
 }
 
@@ -1583,6 +1578,7 @@ static void ns2_updated_fn(struct k_work *work)
 	printk("ns2: update received, reporting %u.%u.%u from now on\n",
 	       v[0], v[1], v[2]);
 	(void)puck_settings_save();
+	switch2_usb_flush();
 	k_sleep(K_MSEC(100));
 	sys_reboot(SYS_REBOOT_COLD);
 }
