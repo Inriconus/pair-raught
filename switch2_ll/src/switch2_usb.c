@@ -1191,6 +1191,15 @@ static void ns2_live_input(uint8_t *report)
 		ly = ns2_axis(in.ly, 1);
 		rx = ns2_axis(in.rx, 2);
 		ry = ns2_axis(in.ry, 3);
+		/* A touched pad stands in for its stick, where the thumb is. */
+		if (g_cfg.pad_sticks && (in.buttons & TB_LPADT)) {
+			lx = ns2_axis(in.lpx, 0);
+			ly = ns2_axis(in.lpy, 1);
+		}
+		if (g_cfg.pad_sticks && (in.buttons & TB_RPADT)) {
+			rx = ns2_axis(in.rpx, 2);
+			ry = ns2_axis(in.rpy, 3);
+		}
 	}
 
 	report[3] = (uint8_t)(

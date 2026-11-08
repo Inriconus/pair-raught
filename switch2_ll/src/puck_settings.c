@@ -13,6 +13,9 @@
 BUILD_ASSERT(offsetof(struct puck_settings, gyro_gain) == 3 &&
 	     offsetof(struct puck_settings, unlock_presses) == 6,
 	     "the settings record's layout moved");
+/* A stored record has to keep its exact length to load. */
+BUILD_ASSERT(sizeof(struct puck_settings) == 44,
+	     "the settings record changed size");
 #include <zephyr/sys/reboot.h>
 #include "puck_hid.h"
 #include "puck_usb.h"
@@ -296,6 +299,9 @@ void puck_settings_init(void)
 		puck_settings_defaults(&d);
 		memcpy(g_cfg.gyro_gain, d.gyro_gain, sizeof(g_cfg.gyro_gain));
 	}
+	if (stored.version < 17) {
+		g_cfg.pad_sticks = 0;
+	}
 	g_cfg.version = PUCK_SETTINGS_VERSION;
 	printk("cfg: settings loaded (version %u)\n", stored.version);
 }
@@ -451,6 +457,7 @@ static const struct cfg_field CFG_FIELDS[] = {
 	{ "gyro.pitch",       &g_cfg.gyro_gain[0],     1, 0, 16 },
 	{ "gyro.roll",        &g_cfg.gyro_gain[1],     1, 0, 16 },
 	{ "gyro.yaw",         &g_cfg.gyro_gain[2],     1, 0, 16 },
+	{ "pad.sticks",       &g_cfg.pad_sticks,       1, 0, 1 },
 	{ "rumble.enabled",   &g_cfg.rumble_enabled,   1, 0, 1 },
 	{ "rumble.strength",  &g_cfg.rumble_scale_pct, 1, 0, 255 },
 	{ "color.body.r",     &g_cfg.col_body[0],      1, 0, 255 },

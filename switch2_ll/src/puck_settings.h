@@ -39,8 +39,9 @@
  *   14      all three moved to struct puck_fw, the bytes unused
  *   15      rf_channel in the old usb_pro2_mouse byte
  *   16      gyro_gain in the bytes 14 left unused
+ *   17      pad_sticks in the padding byte at the end
  */
-#define PUCK_SETTINGS_VERSION 16
+#define PUCK_SETTINGS_VERSION 17
 
 struct puck_settings {
 	uint8_t version;
@@ -133,6 +134,14 @@ struct puck_settings {
 	 * there costs replies; another channel can be clearer.
 	 */
 	uint8_t rf_channel;
+
+	/*
+	 * --- version 17 (the record's padding byte, so its size holds) -----
+	 *
+	 * As the Pro Controller 2, a touched trackpad moves its side's stick
+	 * to where the thumb is. 0 by default.
+	 */
+	uint8_t pad_sticks;
 };
 
 /* The controller types, g_cfg.usb_type. */
