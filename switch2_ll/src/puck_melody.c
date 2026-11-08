@@ -121,56 +121,120 @@ static bool channel_ok(uint8_t haptic)
 }
 
 /*
- * THE DEFAULT CHIMES, all on the default haptic.
- *
- * Frequencies are whole Hz, which is all the command carries, so each note is
- * within half a hertz of true pitch.
+ * THE DEFAULT CHIMES, as tuned on the config page. Each note is written as
+ * $chime <name> get prints it: hz, ms, haptic, wait, LFO hz, LFO depth,
+ * vibrate, slide-to hz, strength. Frequencies are whole Hz, which is all the
+ * command carries.
  */
-#define NOTE(h, m) { .hz = (h), .ms = (m), .wait = (m), \
-		     .haptic = PUCK_CHIME_CHANNEL_DEFAULT }
+#define N(h, m, hap, w, lh, ld, vib, to, st)				\
+	{ .hz = (h), .ms = (m), .haptic = PUCK_HAPTIC_##hap, .wait = (w),	\
+	  .lfo_hz = (lh), .lfo_depth = (ld), .vibrate = (vib), .to_hz = (to),	\
+	  .strength = (st) }
 
 static const struct puck_note DEFAULT_WAKE[] = {
-	NOTE(1109,  90),	/* C#6 */
-	NOTE( 554,  90),	/* C#5 */
-	NOTE( 740,  90),	/* F#5 */
-	NOTE( 932,  90),	/* A#5 */
-	NOTE( 831, 220),	/* G#5 */
+	N( 440,  83, RUMBLE_R, 133, 0, 0, 0,    0, 0),
+	N( 349,  83, RUMBLE_R, 134, 0, 0, 0,    0, 0),
+	N( 587, 167, RUMBLE_R, 400, 0, 0, 0,    0, 0),
+	N( 440,  83, RUMBLE_R, 133, 0, 0, 0,    0, 0),
+	N( 349,  83, RUMBLE_R, 133, 0, 0, 0,    0, 0),
+	N( 587, 167, RUMBLE_R, 467, 0, 0, 0,    0, 0),
+	N( 440,  67, RUMBLE_R,  67, 0, 0, 0,    0, 0),
+	N( 523,  67, RUMBLE_R,  66, 0, 0, 0,    0, 0),
+	N( 587,  67, RUMBLE_R,  67, 0, 0, 0,    0, 0),
+	N( 659,  67, RUMBLE_R,  67, 0, 0, 0,    0, 0),
+	N( 698,  67, RUMBLE_R,  66, 0, 0, 0,    0, 0),
+	N( 784, 250, RUMBLE_R, 250, 0, 0, 1,    0, 0),
 };
 
-/* The mode chimes are two notes a fifth apart, so they cannot be mistaken for
- * the wake: falling into the dongle, rising into Pro Controller.
- */
 static const struct puck_note DEFAULT_DONGLE[] = {
-	NOTE( 831,  90),	/* G#5 */
-	NOTE( 554, 220),	/* C#5 */
+	N( 554, 116, RUMBLE_R, 120, 0, 0, 0,    0, 0),
+	N( 277, 116, RUMBLE_L, 112, 0, 0, 2,    0, 0),
+	N( 740,  20, RUMBLE_L,  11, 0, 0, 2,    0, 0),
+	N( 370, 116, RUMBLE_L, 116, 0, 0, 0,    0, 0),
+	N( 932,  20, RUMBLE_L,  13, 0, 0, 2,    0, 0),
+	N( 466, 116, RUMBLE_L, 116, 0, 0, 0,    0, 0),
+	N( 831,  22, RUMBLE_L,  22, 0, 0, 2,    0, 0),
+	N( 415, 625, RUMBLE_R, 625, 0, 0, 2,    0, 0),
 };
 
 static const struct puck_note DEFAULT_PRO[] = {
-	NOTE( 554,  90),	/* C#5 */
-	NOTE( 831, 220),	/* G#5 */
+	N(  65, 130, RUMBLE_R,  60, 0, 0, 2, 1976, 0),
+	N( 349, 220, RUMBLE_L,  20, 0, 0, 0,  831, 0),
+	N( 131, 120, RUMBLE_R,  50, 0, 0, 0,  415, 0),
+	N(1976, 140, RUMBLE_L,  10, 0, 0, 0,  831, 0),
+	N( 233,  80, RUMBLE_R,   0, 0, 0, 0,  220, 0),
+	N( 233,  30, RUMBLE_R,  60, 0, 0, 2,  117, 0),
+	N( 415,  20, RUMBLE_R,  60, 0, 0, 0,  220, 0),
+	N( 131, 160, RUMBLE_R,   0, 0, 0, 0,   69, 0),
+	N( 147,  40, RUMBLE_R,  40, 0, 0, 0,  415, 0),
+	N( 440, 220, RUMBLE_R, 120, 0, 0, 0,  311, 0),
+	N(  69,  90, RUMBLE_R,  90, 0, 0, 0,  294, 0),
 };
 
-/* The Pro chime with an octave on top, so it reads as "Pro Controller, and
- * more".
- */
 static const struct puck_note DEFAULT_MOUSE[] = {
-	NOTE( 554,  90),	/* C#5 */
-	NOTE( 831,  90),	/* G#5 */
-	NOTE(1109, 220),	/* C#6 */
+	N( 622, 120, RUMBLE_L,   0, 0, 0, 0, 1480, 0),
+	N(  52,  90, RUMBLE_R,  70, 0, 0, 0,  104, 0),
+	N( 988, 100, RUMBLE_L,  30, 0, 0, 0,  831, 0),
+	N( 196, 230, RUMBLE_R,   0, 0, 0, 0,  165, 0),
+	N(  92, 100, RUMBLE_R,  20, 0, 0, 0,   52, 0),
+	N(1480,  50, RUMBLE_L,  40, 0, 0, 0,  831, 0),
+	N( 123, 100, RUMBLE_R,  40, 0, 0, 0,  277, 0),
+	N( 415,  90, PAD_L,   0, 0, 0, 2,  698, 0),
+	N(  52, 150, RUMBLE_R,  40, 0, 0, 0,  110, 0),
+	N( 523,  80, RUMBLE_R,   0, 0, 0, 0,    0, 0),
+	N( 523,  50, RUMBLE_L,  50, 0, 0, 0,  392, 0),
+	N( 698,  40, RUMBLE_R,  60, 0, 0, 0,  523, 0),
+	N( 110, 220, RUMBLE_R,  30, 0, 0, 0,   52, 0),
+	N( 330, 110, RUMBLE_L,  10, 0, 0, 0,  415, 0),
+	N( 330,  80, RUMBLE_R,  90, 0, 0, 0,  262, 0),
+	N( 247, 120, RUMBLE_L,  20, 0, 0, 0,  294, 0),
+	N( 415, 100, RUMBLE_R, 100, 0, 0, 0,  294, 0),
 };
 
-/* The Pro chime twice and quicker: the second Pro Controller. */
 static const struct puck_note DEFAULT_PRO2[] = {
-	NOTE( 554,  70),	/* C#5 */
-	NOTE( 831, 110),	/* G#5 */
-	NOTE( 554,  70),	/* C#5 */
-	NOTE( 831, 220),	/* G#5 */
+	N( 831, 130, RUMBLE_R,   0, 0, 0, 2,  220, 0),
+	N( 831, 130, RUMBLE_R,  70, 0, 0, 2,  740, 0),
+	N( 415,  60, RUMBLE_R, 110, 0, 0, 0,  740, 0),
+	N( 196, 220, RUMBLE_L,   0, 0, 0, 2,  165, 0),
+	N(  52, 120, RUMBLE_L,  90, 0, 0, 0,  165, 0),
+	N(1245,  20, RUMBLE_R,   0, 0, 0, 0,  622, 0),
+	N(1245,  80, RUMBLE_R,  10, 0, 0, 0, 1047, 0),
+	N( 831,  60, RUMBLE_R,  10, 0, 0, 0,  988, 0),
+	N( 831, 100, RUMBLE_R,  60, 0, 0, 0,  698, 0),
+	N( 311,  30, RUMBLE_R,   0, 0, 0, 0,  466, 0),
+	N( 294, 280, RUMBLE_R,  30, 0, 0, 0,  466, 0),
+	N( 466, 190, RUMBLE_R, 130, 0, 0, 0,  784, 0),
+	N( 117, 100, RUMBLE_L,  50, 0, 0, 0,   52, 0),
+	N( 784,  70, RUMBLE_R,  50, 0, 0, 0,  466, 0),
+	N(  52,  50, RUMBLE_L,  50, 0, 0, 0,   82, 0),
+	N(  82,  80, RUMBLE_L,  90, 0, 0, 0,   55, 0),
+	N(  55, 130, RUMBLE_L, 190, 0, 0, 0,  147, 0),
+	N(  52,  30, RUMBLE_L,   0, 0, 0, 0,  104, 0),
+	N(  52, 220, RUMBLE_L,  30, 0, 0, 0,    0, 0),
+	N( 104, 170, RUMBLE_L, 170, 0, 0, 0,    0, 0),
+	N(  98,  20, RUMBLE_L,  20, 0, 0, 0,   52, 0),
 };
 
-/* The Pro chime split across the handles, left then right: two halves. */
 static const struct puck_note DEFAULT_PAIR[] = {
-	{ .hz = 554, .ms = 120, .wait = 120, .haptic = PUCK_HAPTIC_RUMBLE_L },
-	{ .hz = 831, .ms = 220, .wait = 220, .haptic = PUCK_HAPTIC_RUMBLE_R },
+	N( 523,  50, RUMBLE_R,  40, 0, 0, 2,  247, 0),
+	N(  62, 190, RUMBLE_L,   0, 0, 0, 0,   52, 0),
+	N(  62,  50, RUMBLE_L,  10, 0, 0, 0,   92, 0),
+	N( 247,  80, RUMBLE_R,  30, 0, 0, 0,    0, 0),
+	N(  92, 140, RUMBLE_L,  50, 0, 0, 0,    0, 0),
+	N( 247,  70, RUMBLE_R,  40, 0, 0, 0, 1661, 0),
+	N( 523, 160, RUMBLE_R,   0, 0, 0, 2, 1480, 0),
+	N( 523,  90, RUMBLE_R,  90, 0, 0, 0,  311, 0),
+	N( 311, 170, RUMBLE_R,  40, 0, 0, 0,  784, 0),
+	N(  62, 110, RUMBLE_L,  10, 0, 0, 0,   92, 0),
+	N(  62,  90, RUMBLE_L,  20, 0, 0, 0,   52, 0),
+	N(1480, 100, RUMBLE_R,  10, 0, 0, 0,  784, 0),
+	N( 277, 450, RUMBLE_R,  60, 0, 0, 0, 1175, 0),
+	N(  92,  80, RUMBLE_L,   0, 0, 0, 0,   69, 0),
+	N(  52,  80, RUMBLE_L, 130, 0, 0, 0,   69, 0),
+	N(1047,  60, RUMBLE_R,  10, 0, 0, 0,  659, 0),
+	N(  62,  60, RUMBLE_L,  60, 0, 0, 0,  123, 0),
+	N( 123, 120, RUMBLE_L, 120, 0, 0, 0,   62, 0),
+	N(  62,  70, RUMBLE_L,  70, 0, 0, 0,  117, 0),
 };
 
 static const struct {

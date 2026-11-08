@@ -29,13 +29,13 @@ struct puck_colors g_col;
 struct puck_fw g_fw;
 
 /* 2.2.0 is the lowest Pro Controller 2 version a console took without
- * offering an update. The Joy-Con's is above the captured 2.1.4, which one
- * offered to update.
+ * offering an update, and the Joy-Con's captured 2.1.4 was offered one.
+ * Both start at 3.0.0, where the update offer last left them.
  */
 static void puck_fw_defaults(struct puck_fw *f)
 {
-	static const uint8_t PRO2[3] = { 2, 2, 0 };
-	static const uint8_t JC[3] = { 2, 9, 0 };
+	static const uint8_t PRO2[3] = { 3, 0, 0 };
+	static const uint8_t JC[3] = { 3, 0, 0 };
 
 	f->version = PUCK_FW_VERSION;
 	memcpy(f->pro2, PRO2, sizeof(PRO2));
@@ -43,26 +43,25 @@ static void puck_fw_defaults(struct puck_fw *f)
 }
 
 /*
- * The newer types' colors as they ship. The Pro Controller 2 as a real one
- * comes (ns2_info.h): a highlight or grip matching the body draws it with no
- * sticks. The Joy-Cons as the puck has always dressed them, GameCube indigo
- * (switch2_memory.c), so nothing changes until someone picks.
+ * The newer types' colors, body, buttons, highlight and grip. A highlight or
+ * grip matching the body draws the controller with no sticks.
  */
 static void puck_colors_defaults(struct puck_colors *c)
 {
 	static const uint8_t PRO2[4][3] = {
-		{ 0x23, 0x23, 0x23 }, { 0xA0, 0xA0, 0xA0 },
-		{ 0xE6, 0xE6, 0xE6 }, { 0x32, 0x32, 0x32 },
+		{ 74, 22, 133 }, { 234, 203, 81 }, { 4, 232, 62 }, { 10, 23, 90 },
 	};
-	static const uint8_t JC[4][3] = {
-		{ 0x5C, 0x4B, 0x99 }, { 0x43, 0xB0, 0x2A },
-		{ 0xE8, 0xC0, 0x22 }, { 0x4A, 0x3D, 0x80 },
+	static const uint8_t JC_L[4][3] = {
+		{ 48, 74, 180 }, { 67, 176, 42 }, { 232, 192, 34 }, { 74, 61, 128 },
+	};
+	static const uint8_t JC_R[4][3] = {
+		{ 92, 75, 153 }, { 67, 176, 42 }, { 232, 192, 34 }, { 74, 61, 128 },
 	};
 
 	c->version = PUCK_COLORS_VERSION;
 	memcpy(c->pro2, PRO2, sizeof(PRO2));
-	memcpy(c->jc_l, JC, sizeof(JC));
-	memcpy(c->jc_r, JC, sizeof(JC));
+	memcpy(c->jc_l, JC_L, sizeof(JC_L));
+	memcpy(c->jc_r, JC_R, sizeof(JC_R));
 }
 
 static uint8_t pad_target_index(const char *name);
@@ -94,19 +93,19 @@ void puck_settings_defaults(struct puck_settings *s)
 	s->wake_enabled = 1;
 	s->unlock_enabled = 1;
 	s->unlock_presses = 4;
-	s->unlock_delay = 60;		/* ~1.8 s */
+	s->unlock_delay = 101;		/* ~3 s */
 
 	/*
 	 * Version 7 shortened these, which were 6, 10 and 60. A press of four
 	 * reports is still eight reports for the console to see at its 5 ms
 	 * link, and the settle only has to cover the last release reaching it.
-	 * Together they take about 2.2 s off a wake. The delay above is left
-	 * alone: it is the one value measured to fail when shortened.
+	 * Together they take about 2.2 s off a wake. The delay above is the
+	 * one value measured to fail when shortened.
 	 */
 	s->unlock_down = 4;		/* ~120 ms, a quick human press */
 	s->unlock_up = 5;		/* ~150 ms between presses */
 	s->unlock_settle = 15;		/* ~450 ms before releasing the link */
-	s->wake_giveup_s = 30;
+	s->wake_giveup_s = 15;
 
 	/* The chime before a wake. On, because a hold that does something
 	 * silent for seconds is indistinguishable from a hold that did nothing.
@@ -123,8 +122,9 @@ void puck_settings_defaults(struct puck_settings *s)
 	 */
 	s->mode_sound = 1;
 
-	/* What the puck has presented since the start. */
-	s->usb_type = PUCK_TYPE_PRO1_MOUSE;
+	/* The Pro Controller 2, with the Steam Controller's A where B sits. */
+	s->usb_type = PUCK_TYPE_PRO2;
+	s->face_by_position = 1;
 
 	/* Chords. The wake is a single button so it needs less of a hold than
 	 * a two-handed combination, but not none, waking takes the radio off
@@ -154,23 +154,23 @@ void puck_settings_defaults(struct puck_settings *s)
 	s->rumble_scale_pct = 200;
 
 	/*
-	 * How the pad looks on the console. These are the values a real Pro
-	 * Controller reports: a near-black body with light grey buttons.
+	 * How the Switch 1 Pro Controller looks on the console, a blue body
+	 * with red buttons.
 	 */
-	s->col_body[0] = s->col_body[1] = s->col_body[2] = 0x32;
-	s->col_buttons[0] = s->col_buttons[1] = s->col_buttons[2] = 0xE6;
+	s->col_body[0] = 47;
+	s->col_body[1] = 75;
+	s->col_body[2] = 189;
+	s->col_buttons[0] = 255;
+	s->col_buttons[1] = 9;
+	s->col_buttons[2] = 9;
 	s->col_grip_l[0] = s->col_grip_l[1] = s->col_grip_l[2] = 0x32;
 	s->col_grip_r[0] = s->col_grip_r[1] = s->col_grip_r[2] = 0x32;
 
-	/*
-	 * Extra buttons, as OpenPuck maps them for a Switch: the upper paddles
-	 * are the bumpers, the lower ones the stick clicks, and QAM is Capture.
-	 * Unmapped before version 8.
-	 */
-	s->map_l4 = pad_target_index("l");
-	s->map_r4 = pad_target_index("r");
-	s->map_l5 = pad_target_index("lstick");
-	s->map_r5 = pad_target_index("rstick");
+	/* Extra buttons. QAM is Capture. Unmapped before version 8. */
+	s->map_l4 = pad_target_index("x");
+	s->map_r4 = pad_target_index("a");
+	s->map_l5 = pad_target_index("l");
+	s->map_r5 = pad_target_index("zr");
 	s->map_qam = pad_target_index("capture");
 }
 
