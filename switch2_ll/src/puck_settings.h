@@ -38,8 +38,9 @@
  *   13      the Pro Controller 2's major version, in the byte before them
  *   14      all three moved to struct puck_fw, the bytes unused
  *   15      rf_channel in the old usb_pro2_mouse byte
+ *   16      gyro_gain in the bytes 14 left unused
  */
-#define PUCK_SETTINGS_VERSION 15
+#define PUCK_SETTINGS_VERSION 16
 
 struct puck_settings {
 	uint8_t version;
@@ -50,8 +51,10 @@ struct puck_settings {
 	/*
 	 * Versions 12 and 13 kept the reported firmware here, where unlock_mask
 	 * was. It moved to struct puck_fw in 14, which needed more room.
+	 * From 16, the gyro gain over USB, pitch, roll and yaw, for the
+	 * Pro Controller 2 and the Joy-Con pair's right half.
 	 */
-	uint8_t unused_v13[3];
+	uint8_t gyro_gain[3];
 	uint8_t unlock_presses;		/* how many times to press it */
 	uint8_t unlock_delay;		/* reports to wait for the lock screen */
 	uint8_t unlock_down;		/* reports a press is held */

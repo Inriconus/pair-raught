@@ -1240,7 +1240,7 @@ static void ns2_live_input(uint8_t *report)
  *   bits  12..14   milliseconds since the last report, 3 or 4 there
  *   bits  15..40   constant, 00 0C 00 in bytes 2..4
  *   bits  41..71   gyro X  \  running totals of the raw gyro, one sample
- *   bits  72..102  gyro Y   | a millisecond, wrapping. The console reads
+ *   bits  72..103  gyro Y   | a millisecond, wrapping. The console reads
  *   bits 104..127  gyro Z  /  the change between reports.
  *   bytes 16..19   accel X \  signed, 1 g = 2^28: a +/-8 g reading
  *   bytes 20..23   accel Y  | (4096 per g) shifted up by 16
@@ -1249,7 +1249,7 @@ static void ns2_live_input(uint8_t *report)
  *
  * The accelerometer is certain, 1 g at rest in every orientation. Only gyro
  * X has enough clean samples to confirm its scale (0.88e-6 rad per count,
- * against 1.07e-6 predicted), and Z's lowest bit could be 103, not 104.
+ * against 1.07e-6 predicted). Z's lowest bit is 104, bit 103 never moves.
  *
  * AXES. From the Switch 1 frame, X2 = -Y1, Y2 = X1, Z2 = Z1, as in SDL.
  */
@@ -1280,7 +1280,8 @@ struct ns2_imu {
 	uint32_t gyro[3];
 };
 
-static struct ns2_imu g_imu_usb;
+/* Started where the real controller's totals start. */
+static struct ns2_imu g_imu_usb = { .gyro = { 1u << 24, 1u << 24, 1u << 23 } };
 
 /* mouse_pose: lying on the rail side and still, the Joy-Con's mouse mode. */
 static void ns2_motion(uint8_t *m, bool mouse_pose, struct ns2_imu *st)
@@ -1304,10 +1305,9 @@ static void ns2_motion(uint8_t *m, bool mouse_pose, struct ns2_imu *st)
 	if (mouse_pose) {
 		a[0] = 4096;
 		a[2] = 0;
-	} else if (!puck_usb_is_dual() && rf_link_slot_live(0) &&
-		   puck_input_get(0, &in)) {
-		/* In the dual test the motion is the left Joy-Con's, over
-		 * BLE, and this right one lies flat and still.
+	} else if (rf_link_slot_live(0) && puck_input_get(0, &in)) {
+		/* In the Joy-Con pair both halves move with the controller, as
+		 * a pair in a grip does. Games aim with the right one.
 		 *
 		 * The Switch 1 identity's frame, at its scale.
 		 */
@@ -1318,9 +1318,9 @@ static void ns2_motion(uint8_t *m, bool mouse_pose, struct ns2_imu *st)
 		a[0] = -ay1;
 		a[1] = ax1;
 		a[2] = az1;
-		g[0] = -gy1;
-		g[1] = gx1;
-		g[2] = gz1;
+		g[0] = -gy1 * g_cfg.gyro_gain[0];
+		g[1] = gx1 * g_cfg.gyro_gain[1];
+		g[2] = gz1 * g_cfg.gyro_gain[2];
 	}
 
 	for (unsigned k = 0; k < 3; k++) {
@@ -1330,7 +1330,10 @@ static void ns2_motion(uint8_t *m, bool mouse_pose, struct ns2_imu *st)
 	ns2_put_bits(m, 0, 12, now);
 	ns2_put_bits(m, 12, 3, MIN(dt, 7u));
 	ns2_put_bits(m, 41, 31, gyro[0]);
-	ns2_put_bits(m, 72, 31, gyro[1]);
+	/* Y may own bit 103, the one bit no field claimed. Left at the
+	 * template's 0, a total crossing zero would read as a jump of 2^31.
+	 */
+	ns2_put_bits(m, 72, 32, gyro[1]);
 	ns2_put_bits(m, 104, 24, gyro[2]);
 	sys_put_le32((uint32_t)(a[0] * 65536), &m[16]);
 	sys_put_le32((uint32_t)(a[1] * 65536), &m[20]);
