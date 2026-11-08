@@ -552,10 +552,29 @@ static bool chord_held(uint32_t b, uint32_t mask, uint32_t *since, bool *fired)
  * chord itself when there is no chime, or by the mode chime from the work
  * queue once its last stop has left.
  */
+/*
+ * Leave as an unplug does. Back on the bus in half a second, with the left
+ * Joy-Con's link left to time out, a game would not take the new controller
+ * without Change Grip/Order. Unplugged for a few seconds, it raised its own
+ * controller prompt. Only to or from the pair. Between the Pro Controllers
+ * the quick way switched without a prompt, and the gap brought one.
+ *
+ * 3 s held both ways. 1 s worked once each way and failed the next time.
+ */
+#define MODE_GAP_MS	3000
+
+static bool g_mode_gap;
+
 static void mode_reboot(void)
 {
 	printk("rf: rebooting to re-enumerate\n");
-	k_sleep(K_MSEC(150));	/* let the console line flush */
+	if (g_mode_gap) {
+		switch2_hang_up();
+		puck_usb_present(false);
+		k_sleep(K_MSEC(MODE_GAP_MS));
+	} else {
+		k_sleep(K_MSEC(150));	/* let the console line flush */
+	}
 	sys_reboot(SYS_REBOOT_COLD);
 }
 
@@ -643,6 +662,7 @@ static void type_chord(int slot, uint8_t type)
 		return;
 	}
 
+	g_mode_gap = type == PUCK_TYPE_PAIR || puck_usb_is_dual();
 	chime = dongle ? PUCK_CHIME_DONGLE :
 		type == PUCK_TYPE_PRO1_MOUSE ? PUCK_CHIME_MOUSE :
 		type == PUCK_TYPE_PRO2 ? PUCK_CHIME_PRO2 :

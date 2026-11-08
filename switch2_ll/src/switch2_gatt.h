@@ -231,4 +231,7 @@ size_t switch2_pair_reply(uint8_t subcmd, const uint8_t *data, size_t len,
 /* True once a console has registered with this puck. */
 bool switch2_have_host(void);
 
+/* Close the BLE link, if any, and stay off air until the next boot. */
+void switch2_hang_up(void);
+
 #endif /* SWITCH2_GATT_H */

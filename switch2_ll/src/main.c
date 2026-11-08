@@ -1939,3 +1939,12 @@ bool switch2_have_host(void)
 {
 	return g_have_host;
 }
+
+void switch2_hang_up(void)
+{
+	g_silent = true;	/* disconnected() must not re-advertise */
+	bt_le_adv_stop();
+	if (g_conn) {
+		bt_conn_disconnect(g_conn, BT_HCI_ERR_REMOTE_USER_TERM_CONN);
+	}
+}
