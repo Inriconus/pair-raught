@@ -680,6 +680,18 @@ static void cfg_status(void)
 	}
 	printk("console_paired=%u\n", switch2_have_host() ? 1 : 0);
 	printk("motion_cal=%u\n", switch_pro_usb_cal_bytes());
+	{
+		/* The Switch 2 types keep theirs apart, 128 bytes. */
+		uint8_t cal[128];
+		unsigned used = 0;
+
+		if (switch2_store_load_ns2_cal(cal, sizeof(cal))) {
+			for (unsigned i = 0; i < sizeof(cal); i++) {
+				used += cal[i] != 0xFF;
+			}
+		}
+		printk("motion_cal_ns2=%u\n", used);
+	}
 	printk("%s\n", CFG_END);
 }
 

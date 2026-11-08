@@ -65,6 +65,12 @@
          align-items:center; padding:.45rem 0; border-top:1px solid var(--line); }
   .row:first-of-type { border-top:0; }
   .row .hint { color:var(--dim); font-size:.83rem; }
+  .chords { width:100%; border-collapse:collapse; margin:.6rem 0 0; font-size:.9rem; }
+  .chords th, .chords td { text-align:left; padding:.35rem .5rem;
+    border-top:1px solid var(--line); }
+  .chords th { color:var(--dim); font-weight:normal; font-size:.83rem; }
+  .chords kbd { font:inherit; padding:.05rem .35rem; border:1px solid var(--line);
+    border-radius:.3rem; background:var(--bg); white-space:nowrap; }
   .ctl { display:flex; align-items:center; gap:.6rem; }
   input[type=number], select { font:inherit; padding:.35rem .5rem;
     border:1px solid var(--line); border-radius:.35rem;
@@ -207,18 +213,19 @@
         <button data-action="bootloader">Update firmware</button>
         <button data-action="factory">Factory reset</button>
       </div>
-      <p class="why" style="margin:.8rem 0 0">Each of these restarts the puck. To pair,
-        hold <strong>Change Grip/Order</strong> on the console. Update firmware opens a
+      <p class="why" style="margin:.8rem 0 0">Each of these restarts the puck. To pair, open
+        <strong>Change Grip/Order</strong> on the console after it restarts. Update firmware opens a
         NICENANO drive: copy the .uf2 onto it.</p>
     </section>
 
 
     <section data-tab="puck">
       <h2>Controller type</h2>
-      <p class="why">Applies at the next reboot. Or hold the four back buttons with B,
-        B and R1 (mouse), A (Pro Controller 2) or X (Joy-Con pair).</p>
+      <p class="why">What the puck is to the console. A change here applies at the next
+        reboot.</p>
       <div class="row">
-        <label>Type<div class="hint">This page cannot connect to a Pro Controller 2</div></label>
+        <label>Type<div class="hint">This page cannot connect while the puck is a Pro
+          Controller 2 or Joy-Con pair</div></label>
         <div class="ctl">
           <select data-key="usb.type">
             <option value="0">Pro Controller</option>
@@ -228,13 +235,24 @@
           </select>
         </div>
       </div>
+      <table class="chords">
+        <tr><th>Switch to</th><th>Hold the four back buttons and</th></tr>
+        <tr><td>Pro Controller</td><td><kbd>B</kbd></td></tr>
+        <tr><td>Pro Controller + mouse</td><td><kbd>B</kbd> + <kbd>R1</kbd></td></tr>
+        <tr><td>Pro Controller 2</td><td><kbd>A</kbd></td></tr>
+        <tr><td>Joy-Con pair</td><td><kbd>X</kbd></td></tr>
+        <tr><td>Steam dongle, until the next restart</td><td><kbd>Y</kbd></td></tr>
+      </table>
+      <p class="why" style="margin:.6rem 0 0">Hold for the chord hold time on the Controls
+        tab. The puck chimes and restarts as the new type.</p>
     </section>
 
     <section data-tab="puck">
       <h2>Reported firmware</h2>
-      <p class="why">The firmware version the console is told. If it ever offers to
-        update the controller, raise the version. The Joy-Con version is also
-        the one a wake reports. Applies at the next connection.</p>
+      <p class="why">The firmware version the console is told. If the console offers a
+        controller update, accept it, and the puck raises its version and restarts.
+        The Joy-Con version is also the one a wake reports. Applies at the next
+        connection.</p>
       <div class="row">
         <label>Pro Controller 2</label>
         <div class="ctl fwver"><input type="number" data-key="fw.pro2.major" min="0" max="255">.<input type="number" data-key="fw.pro2.minor" min="0" max="255">.<input type="number" data-key="fw.pro2.build" min="0" max="255"></div>
@@ -257,19 +275,19 @@
         <div class="ctl"><input type="checkbox" data-key="wake.unlock"></div>
       </div>
       <div class="row">
-        <label>Play a sound</label>
+        <label>Play a sound<div class="hint">The wake chime, before waking</div></label>
         <div class="ctl"><input type="checkbox" data-key="wake.sound"></div>
       </div>
       <div class="row">
-        <label>Hold time<div class="hint">ms</div></label>
+        <label>Hold time<div class="hint">How long to hold QAM, in ms</div></label>
         <div class="ctl" data-slider="wake.hold_ms" data-step="50"></div>
       </div>
       <div class="row">
-        <label>Presses<div class="hint">3 or 4 clears it</div></label>
+        <label>Presses<div class="hint">On the lock screen. 3 or 4 clears it</div></label>
         <div class="ctl" data-slider="wake.presses"></div>
       </div>
       <div class="row">
-        <label>Give up after<div class="hint">Seconds</div></label>
+        <label>Give up after<div class="hint">Seconds without the console answering</div></label>
         <div class="ctl" data-slider="wake.give_up_s"></div>
       </div>
     </section>
@@ -307,7 +325,7 @@
       </div>
       <div class="midi hide" id="midi-box">
         <h3 id="midi-title"></h3>
-        <p class="why">One note at a time per haptic. The mod wheel becomes an LFO.</p>
+        <p class="why">One note at a time on each rumble motor. The mod wheel becomes an LFO.</p>
         <div id="midi-parts"></div>
         <div class="row">
           <label>Start at<div class="hint">Seconds</div></label>
@@ -333,22 +351,23 @@
 
     <section data-tab="waking">
       <h2>Wake timing</h2>
-      <p class="why">In reports of about 30&nbsp;ms.</p>
+      <p class="why">The unlock presses after a wake, in milliseconds, in steps of 30.</p>
       <div class="row">
-        <label>Wait for the lock screen<div class="hint">60 is about 1.8 s</div></label>
-        <div class="ctl" data-slider="wake.delay"></div>
+        <label>Wait for the lock screen<div class="hint">After the console connects</div></label>
+        <div class="ctl" data-slider="wake.delay" data-scale="30"></div>
       </div>
       <div class="row">
-        <label>Press length<div class="hint">4 is about 120 ms</div></label>
-        <div class="ctl" data-slider="wake.press_time"></div>
+        <label>Press length</label>
+        <div class="ctl" data-slider="wake.press_time" data-scale="30"></div>
       </div>
       <div class="row">
-        <label>Gap between presses<div class="hint">5 is about 150 ms</div></label>
-        <div class="ctl" data-slider="wake.gap"></div>
+        <label>Gap between presses</label>
+        <div class="ctl" data-slider="wake.gap" data-scale="30"></div>
       </div>
       <div class="row">
-        <label>Hold before letting go<div class="hint">15 is about 450 ms</div></label>
-        <div class="ctl" data-slider="wake.settle"></div>
+        <label>Hold before letting go<div class="hint">Before the radio goes back to the
+          Steam Controller</div></label>
+        <div class="ctl" data-slider="wake.settle" data-scale="30"></div>
       </div>
     </section>
 
@@ -356,7 +375,8 @@
       <h2>Buttons</h2>
       <p class="why">The Steam Controller's A sits where a Nintendo controller has B.</p>
       <div class="row">
-        <label>Face buttons</label>
+        <label>Face buttons<div class="hint">By label, A presses A. By position, the
+          bottom button presses B</div></label>
         <div class="ctl">
           <select data-key="face.position">
             <option value="0">By label</option>
@@ -450,11 +470,11 @@
         <div class="ctl"><input type="color" data-color="color.pro2.buttons"></div>
       </div>
       <div class="row">
-        <label>Highlight<div class="hint">Not the body color</div></label>
+        <label>Highlight<div class="hint">Keep it different from the body</div></label>
         <div class="ctl"><input type="color" data-color="color.pro2.highlight"></div>
       </div>
       <div class="row">
-        <label>Grips<div class="hint">Not the body color</div></label>
+        <label>Grips<div class="hint">Keep it different from the body</div></label>
         <div class="ctl"><input type="color" data-color="color.pro2.grip"></div>
       </div>
         </div>
@@ -500,7 +520,7 @@
         <div class="ctl"><input type="color" data-color="color.jcl.buttons"></div>
       </div>
       <div class="row">
-        <label>Accent</label>
+        <label>Highlight</label>
         <div class="ctl"><input type="color" data-color="color.jcl.highlight"></div>
       </div>
       <div class="row">
@@ -518,7 +538,7 @@
         <div class="ctl"><input type="color" data-color="color.jcr.buttons"></div>
       </div>
       <div class="row">
-        <label>Accent</label>
+        <label>Highlight</label>
         <div class="ctl"><input type="color" data-color="color.jcr.highlight"></div>
       </div>
       <div class="row">
@@ -533,13 +553,14 @@
 
     <section data-tab="controls">
       <h2>Trackpad mouse</h2>
-      <p class="why">The right trackpad moves a cursor.</p>
+      <p class="why">The right trackpad moves a cursor, as the Pro Controller + mouse and
+        as the Joy-Con pair.</p>
       <div class="row">
         <label>Speed<div class="hint">Lower is faster</div></label>
         <div class="ctl" data-slider="mouse.speed"></div>
       </div>
       <div class="row">
-        <label>Glide<div class="hint">% kept after you lift</div></label>
+        <label>Glide<div class="hint">How much it coasts after you lift, in %</div></label>
         <div class="ctl" data-slider="mouse.glide"></div>
       </div>
     </section>
@@ -594,7 +615,8 @@
         <div class="ctl" data-slider="rumble.strength"></div>
       </div>
       <div class="row">
-        <label>Chord hold<div class="hint">ms for a type chord. Steam+Y powers off at once</div></label>
+        <label>Chord hold<div class="hint">How long to hold a type chord, in ms. Steam + Y
+          turns the controller off after a short hold</div></label>
         <div class="ctl" data-slider="chord.hold_ms" data-step="50"></div>
       </div>
     </section>
@@ -765,12 +787,16 @@
       if (box.dataset.built) { continue; }
       const key = box.dataset.slider;
       const lim = limits[key] || { min: 0, max: 255 };
-      const step = box.dataset.step || 1;
+      /* A scaled slider shows ms while the puck counts 30 ms reports. */
+      const scale = +box.dataset.scale || 1;
+      const min = lim.min * scale, max = lim.max * scale;
+      const step = box.dataset.step || scale;
+      const sc = scale > 1 ? '" data-scale="' + scale : '';
       box.innerHTML =
-        '<input type="range" min="' + lim.min + '" max="' + lim.max +
+        '<input type="range" min="' + min + '" max="' + max +
         '" step="' + step + '">' +
-        '<input type="number" data-key="' + key + '" min="' + lim.min +
-        '" max="' + lim.max + '" step="' + step + '">';
+        '<input type="number" data-key="' + key + sc + '" min="' + min +
+        '" max="' + max + '" step="' + step + '">';
       const range = box.querySelector('input[type=range]');
       const num = box.querySelector('input[type=number]');
       /* The slider drives the number, and only the number talks to the puck,
@@ -795,8 +821,9 @@
     $('#panel').classList.remove('hide');
 
     for (const el of document.querySelectorAll('[data-key]')) {
-      const val = v[el.dataset.key];
+      let val = v[el.dataset.key];
       if (val === undefined) { continue; }
+      if (el.dataset.scale) { val = String(val * el.dataset.scale); }
       if (el.type === 'checkbox') { el.checked = val !== '0'; }
       else { el.value = val; }
       if (el.type === 'number') {
@@ -823,7 +850,13 @@
 
   async function change(el) {
     const key = el.dataset.key;
-    const val = el.type === 'checkbox' ? (el.checked ? 1 : 0) : el.value;
+    let val = el.type === 'checkbox' ? (el.checked ? 1 : 0) : el.value;
+    if (el.dataset.scale) {
+      val = Math.round(val / el.dataset.scale);
+      el.value = val * el.dataset.scale;
+      const range = el.parentElement.querySelector('input[type=range]');
+      if (range) { range.value = el.value; }
+    }
     try {
       const r = await send('set ' + key + ' ' + val);
       if (r.error) {
@@ -2131,8 +2164,11 @@
     $('#f-mode').textContent = s.mode === 'pro'
       ? 'Pro Controller (to a console)'
       : 'Steam dongle (to a PC)';
-    $('#btn-usbmode').textContent = s.mode === 'pro'
-      ? 'Switch to dongle mode' : 'Switch to Pro Controller mode';
+    /* The dongle lasts one boot, so from it this would only be Reboot. */
+    $('#btn-usbmode').textContent = 'Switch to dongle mode';
+    $('#btn-usbmode').classList.toggle('hide', s.mode !== 'pro');
+    /* The firmware offers the bootloader only as the dongle. */
+    $('[data-action=bootloader]').classList.toggle('hide', s.mode === 'pro');
 
     if (s.controller) {
       $('#f-controller').innerHTML =
@@ -2147,10 +2183,14 @@
       ? dot(true, 'Registered')
       : dot(false, 'Not registered, so waking will not work');
 
-    const cal = +s.motion_cal || 0;
-    $('#f-cal').innerHTML = cal
-      ? dot(true, 'Stored (' + cal + ' bytes)')
-      : dot(false, 'None: calibrate from the console');
+    /* Each family keeps its own: the Switch 1 Pro Controller, and the
+       Pro Controller 2 with the Joy-Con pair. */
+    const cal1 = +s.motion_cal || 0, cal2 = +s.motion_cal_ns2 || 0;
+    $('#f-cal').innerHTML =
+      dot(cal1 > 0, 'Pro Controller: ' + (cal1 ? 'stored' : 'not calibrated')) +
+      '<br>' +
+      dot(cal2 > 0, 'Pro Controller 2 and Joy-Con pair: ' +
+                    (cal2 ? 'stored' : 'not calibrated'));
   }
 
   /* --- actions ------------------------------------------------------------
@@ -2258,7 +2298,7 @@
     const what = b.dataset.action;
     const ask = {
       pair: 'Reboot into pairing mode and register with a console?',
-      usbmode: 'Switch USB mode and reboot?',
+      usbmode: 'Restart as the Steam dongle, until the next restart?',
       reboot: 'Reboot the puck?',
       bootloader: 'Restart into the bootloader to flash new firmware?\n\n' +
                   'A drive called NICENANO appears. Copy the new .uf2 onto it. ' +
