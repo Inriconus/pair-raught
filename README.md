@@ -362,6 +362,14 @@ between BLE events.
     git apply <path to this repo>/patches/ull_peripheral-accept-5ms.patch
     git apply <path to this repo>/patches/lll-radio-idle-hook.patch
 
+The first patch grew to cover connection updates too, so the Joy-Con pair's left Joy-Con stays
+connected at the HOME menu. An SDK patched with an older copy needs both again:
+
+    cd <nRF Connect SDK>/zephyr
+    git checkout subsys/bluetooth/controller/ll_sw
+    git apply <path to this repo>/patches/ull_peripheral-accept-5ms.patch
+    git apply <path to this repo>/patches/lll-radio-idle-hook.patch
+
 </details>
 
 <details>

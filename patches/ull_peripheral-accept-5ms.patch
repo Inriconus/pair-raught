@@ -1,5 +1,5 @@
 diff --git a/subsys/bluetooth/controller/ll_sw/lll.h b/subsys/bluetooth/controller/ll_sw/lll.h
-index f35589af6fc..5464d790040 100644
+index f35589af6fc..e7c3ac13684 100644
 --- a/subsys/bluetooth/controller/ll_sw/lll.h
 +++ b/subsys/bluetooth/controller/ll_sw/lll.h
 @@ -21,6 +21,25 @@
@@ -29,7 +29,7 @@ index f35589af6fc..5464d790040 100644
  
  /* Timeout for Host to accept/reject cis create request */
 diff --git a/subsys/bluetooth/controller/ll_sw/ull_conn.c b/subsys/bluetooth/controller/ll_sw/ull_conn.c
-index 1c1f7d598ab..6a035fa3621 100644
+index 1c1f7d598ab..afdcb1b1451 100644
 --- a/subsys/bluetooth/controller/ll_sw/ull_conn.c
 +++ b/subsys/bluetooth/controller/ll_sw/ull_conn.c
 @@ -718,7 +718,7 @@ uint8_t ll_apto_get(uint16_t handle, uint16_t *apto)
@@ -86,8 +86,27 @@ index 1c1f7d598ab..6a035fa3621 100644
  		conn_interval_us = lll->interval *
  				   CONN_INT_UNIT_US;
  	} else {
+diff --git a/subsys/bluetooth/controller/ll_sw/ull_internal.h b/subsys/bluetooth/controller/ll_sw/ull_internal.h
+index 2f29fc2ec4b..f80bf17eeb1 100644
+--- a/subsys/bluetooth/controller/ll_sw/ull_internal.h
++++ b/subsys/bluetooth/controller/ll_sw/ull_internal.h
+@@ -12,7 +12,13 @@
+ #define CONN_INTERVAL_MIN(x) (0U)
+ #else /* !CONFIG_BT_CTLR_CONN_INTERVAL_LOW_LATENCY */
+ /* Bluetooth defined CPR Interval Minimum (7.5ms) */
+-#define CONN_INTERVAL_MIN(x) (6U)
++/*
++ * Pair-Raught: 4 (5.00 ms), as RAUGHT_LE_INTERVAL_MIN in lll.h. The Switch 2
++ * updates its controller links to interval 4, and at 6 the update was judged
++ * invalid and the peripheral dropped the link with reason 0x1e, every time
++ * the console went to the HOME menu or left Change Grip/Order.
++ */
++#define CONN_INTERVAL_MIN(x) (4U)
+ #endif /* !CONFIG_BT_CTLR_CONN_INTERVAL_LOW_LATENCY */
+ #else /* CONFIG_BT_CTLR_USER_CPR_INTERVAL_MIN */
+ /* Proprietary user defined CPR Interval Minimum */
 diff --git a/subsys/bluetooth/controller/ll_sw/ull_peripheral.c b/subsys/bluetooth/controller/ll_sw/ull_peripheral.c
-index aa6db211ed1..404edc23ae8 100644
+index aa6db211ed1..cce5f0ffacf 100644
 --- a/subsys/bluetooth/controller/ll_sw/ull_peripheral.c
 +++ b/subsys/bluetooth/controller/ll_sw/ull_peripheral.c
 @@ -60,6 +60,15 @@
