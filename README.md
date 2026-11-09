@@ -259,30 +259,24 @@ console and wait for the pair to appear. After that it reconnects on its own. If
 shows up there, hold the **four back paddles + L3 + R3** with Change Grip/Order open, which offers it for
 registration again.
 
-### 4. Register with the console, for waking
+### 4. Waking the console
 
-Only needed if you want the puck to wake the console from sleep. Skip it if you just want a wired pad.
+Plugged in as a **Switch 2 Pro Controller**, the puck registers with the console for waking, the way a
+real one does. Nothing more is needed: holding QAM wakes the console from sleep, from any controller
+type. If the console is told to forget its controllers, plug the puck in as a Pro Controller 2 again.
+The config page shows **Console: Registered** once a console is stored; until then QAM does nothing.
 
-Registration happens over Bluetooth, and the puck has one radio, so it borrows it from RF for as long as
-this takes and hands it back afterwards. The controller goes quiet meanwhile.
-
-**At the console**, with the puck plugged in and the controller in your hands:
+If the puck has never been plugged in as a Pro Controller 2, it can register over Bluetooth instead.
+The puck has one radio, so it borrows it from RF for as long as this takes and hands it back
+afterwards. The controller goes quiet meanwhile.
 
 1. On the console, open **Change Grip/Order**.
 2. Hold the **four back paddles + L3 + R3** (both stick clicks) on the Steam Controller.
 3. Wait for the puck to appear and be registered. It returns to RF on its own, and gives up after two
    minutes if no console registers it.
 
-**From a PC** instead, if you would rather: press **Pair with a console** on the config page, which
-reboots the puck into pairing mode, then open Change Grip/Order. The console has to be in Bluetooth range
-of the PC for this to work, which is why the chord exists.
-
-Once registered, holding QAM wakes the console from sleep, from any controller type. The config page
-shows **Console: Registered** once a console is stored; until then QAM does nothing.
-
-A Switch 2 Pro Controller also pairs with the console over USB as soon as it is plugged in, the way a
-real one does, and the puck keeps that key. Whether that alone is enough to wake has not been
-demonstrated yet, so register as above regardless.
+**From a PC** instead: press **Pair with a console** on the config page, which reboots the puck into
+pairing mode, then open Change Grip/Order. The console has to be in Bluetooth range of the PC.
 
 <details>
 <summary><b>Configuring</b></summary>

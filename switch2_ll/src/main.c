@@ -89,6 +89,7 @@ LOG_MODULE_REGISTER(s2ll, LOG_LEVEL_INF);
  * Empty until a registration completes.
  */
 static uint8_t g_console_mac[6];
+static bool g_host_pro2;	/* registered as a Pro Controller 2 over USB */
 static bool g_have_host;
 static bool g_repair_req;
 
@@ -151,6 +152,9 @@ static void build_adv_data(void)
 	g_mfg[5] = 0x7E;	/* VID 0x057E */
 	g_mfg[6] = 0x05;
 	g_mfg[7] = 0x66;	/* PID 0x2066, Joy-Con 2 (R) */
+	if (g_host_pro2 && !g_pairing) {
+		g_mfg[7] = 0x69;	/* 0x2069, as the console registered it */
+	}
 	if (puck_usb_is_dual()) {
 		g_mfg[7] = 0x67;	/* 0x2067, Joy-Con 2 (L), the dual test */
 	}
@@ -1410,7 +1414,8 @@ void switch2_registration_complete(void)
 		if (!bt_conn_get_info(g_conn, &info) && info.type == BT_CONN_TYPE_LE) {
 			memcpy(g_console_mac, info.le.dst->a.val, 6);
 			g_have_host = true;
-			switch2_store_save_host(g_console_mac);
+			g_host_pro2 = false;
+			switch2_store_save_host(g_console_mac, false);
 		}
 	}
 
@@ -1465,6 +1470,7 @@ static void set_adv_mode(bool pairing)
 		switch2_store_clear_key();
 		switch2_store_clear_host();
 		g_have_host = false;
+		g_host_pro2 = false;
 		memset(g_console_mac, 0, sizeof(g_console_mac));
 	}
 
@@ -1774,7 +1780,7 @@ int main(void)
 	 * hands over without it (PRO_RF_SETTLE_MS). The wait is for a PC
 	 * terminal.
 	 */
-	g_have_host = switch2_store_load_host(g_console_mac);
+	g_have_host = switch2_store_load_host(g_console_mac, &g_host_pro2);
 	g_repair_req = switch2_store_take_repair();
 	/*
 	 * The dual test registers its left Joy-Con once. After that its key is
@@ -1947,4 +1953,23 @@ void switch2_hang_up(void)
 	if (g_conn) {
 		bt_conn_disconnect(g_conn, BT_HCI_ERR_REMOTE_USER_TERM_CONN);
 	}
+}
+
+/*
+ * A Pro Controller 2 pairing over USB names the console, in 15/01, as a real
+ * one learns where to reconnect. The same address and the key derived beside
+ * it let this puck wake that console, with no registration over BLE.
+ */
+void switch2_note_usb_console(const uint8_t mac[6])
+{
+	if (g_have_host && g_host_pro2 && !memcmp(g_console_mac, mac, 6)) {
+		return;
+	}
+	memcpy(g_console_mac, mac, 6);
+	g_have_host = true;
+	g_host_pro2 = true;
+	switch2_store_save_host(g_console_mac, true);
+	g_pairing = false;
+	build_adv_data();
+	printk("USB pairing: console ..:%02X can be woken\n", mac[0]);
 }

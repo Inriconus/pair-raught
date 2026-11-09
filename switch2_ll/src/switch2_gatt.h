@@ -231,6 +231,9 @@ size_t switch2_pair_reply(uint8_t subcmd, const uint8_t *data, size_t len,
 /* True once a console has registered with this puck. */
 bool switch2_have_host(void);
 
+/* The console named in a Pro Controller 2's USB pairing, kept for waking. */
+void switch2_note_usb_console(const uint8_t mac[6]);
+
 /* Close the BLE link, if any, and stay off air until the next boot. */
 void switch2_hang_up(void);
 

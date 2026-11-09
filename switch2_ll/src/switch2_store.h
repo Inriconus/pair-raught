@@ -56,8 +56,8 @@ int switch2_store_clear_key(void);
  * Its presence is also what distinguishes "registered, so advertise in WAKE
  * mode" from "never registered, so advertise for discovery".
  */
-int switch2_store_save_host(const uint8_t mac[6]);
-bool switch2_store_load_host(uint8_t mac[6]);
+int switch2_store_save_host(const uint8_t mac[6], bool pro2);
+bool switch2_store_load_host(uint8_t mac[6], bool *pro2);
 int switch2_store_clear_host(void);
 
 /*

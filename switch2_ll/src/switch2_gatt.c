@@ -1858,6 +1858,12 @@ size_t switch2_pair_reply(uint8_t subcmd, const uint8_t *data, size_t len,
 {
 	switch (subcmd) {
 	case SUB_PAIR_SET_MAC:
+		/* [1] 0x02, then the console's address, the one it connects
+		 * from over BLE, then that address less one.
+		 */
+		if (!puck_usb_is_dual() && len >= 8) {
+			switch2_note_usb_console(data + 2);
+		}
 		memcpy(out, ANNOUNCED_SET_MAC, sizeof(ANNOUNCED_SET_MAC));
 		return sizeof(ANNOUNCED_SET_MAC);
 

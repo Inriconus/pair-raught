@@ -180,15 +180,19 @@ bool switch2_store_load_key(uint8_t key[16])
  * No stored host means no registration has ever happened, so the puck
  * advertises for discovery instead of wake.
  */
-int switch2_store_save_host(const uint8_t mac[6])
+int switch2_store_save_host(const uint8_t mac[6], bool pro2)
 {
+	uint8_t rec[7];
 	ssize_t n;
 
 	if (!g_mounted) {
 		return -ENODEV;
 	}
 
-	n = nvs_write(&fs, NVS_ID_BONDED_HOST, mac, 6);
+	/* The seventh byte is how it registered, 1 a Pro Controller 2 over USB. */
+	memcpy(rec, mac, 6);
+	rec[6] = pro2;
+	n = nvs_write(&fs, NVS_ID_BONDED_HOST, rec, sizeof(rec));
 	if (n < 0) {
 		printk("store: saving the bonded host FAILED (%d)\n", (int)n);
 		return (int)n;
@@ -198,12 +202,23 @@ int switch2_store_save_host(const uint8_t mac[6])
 	return 0;
 }
 
-bool switch2_store_load_host(uint8_t mac[6])
+bool switch2_store_load_host(uint8_t mac[6], bool *pro2)
 {
+	uint8_t rec[7] = { 0 };
+	ssize_t n;
+
+	*pro2 = false;
 	if (!g_mounted) {
 		return false;
 	}
-	return nvs_read(&fs, NVS_ID_BONDED_HOST, mac, 6) == 6;
+	/* A six-byte record is older, from a registration over BLE. */
+	n = nvs_read(&fs, NVS_ID_BONDED_HOST, rec, sizeof(rec));
+	if (n != 6 && n != 7) {
+		return false;
+	}
+	memcpy(mac, rec, 6);
+	*pro2 = n == 7 && rec[6] == 1;
+	return true;
 }
 
 int switch2_store_clear_host(void)
