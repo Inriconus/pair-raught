@@ -553,13 +553,10 @@ static bool chord_held(uint32_t b, uint32_t mask, uint32_t *since, bool *fired)
  * queue once its last stop has left.
  */
 /*
- * Leave as an unplug does. Back on the bus in half a second, with the left
- * Joy-Con's link left to time out, a game would not take the new controller
- * without Change Grip/Order. Unplugged for a few seconds, it raised its own
- * controller prompt. Only to or from the pair. Between the Pro Controllers
- * the quick way switched without a prompt, and the gap brought one.
- *
- * 3 s held both ways. 1 s worked once each way and failed the next time.
+ * To or from the Joy-Con pair, leave as an unplug does. Back on the bus in
+ * half a second, a game would not take the new controller without Change
+ * Grip/Order. 3 s held both ways, 1 s did not. Between the Pro Controllers
+ * the quick reboot switches with no prompt.
  */
 #define MODE_GAP_MS	3000
 

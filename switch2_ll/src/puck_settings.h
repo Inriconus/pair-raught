@@ -179,8 +179,8 @@ extern struct puck_colors g_col;
 
 /*
  * The firmware version the console is told, major, minor and build, over
- * USB and BLE. A console with newer controller firmware offers an update,
- * so raise it if one is ever offered. A record of its own, as the colors.
+ * USB and BLE. Accepting a console's update offer raises it. A record of
+ * its own, as the colors.
  */
 #define PUCK_FW_VERSION 1
 

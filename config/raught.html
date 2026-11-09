@@ -725,7 +725,7 @@
   /*
    * One command at a time. Replies carry no request id and are matched to
    * commands by order, so two in flight would pair each answer with the wrong
-   * question -- and stay wrong for the rest of the session.
+   * question, and stay wrong for the rest of the session.
    */
   async function send(cmd, timeoutMs) {
     while (busy) { await new Promise(r => setTimeout(r, 20)); }

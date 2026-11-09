@@ -45,19 +45,23 @@ hold time is a setting):
 | Y | the Steam dongle, for one power-up |
 
 The Switch 2 Pro Controller is copied from a real one: the console draws it as one, and the upper back
-paddles (L4 and R4) become its GL and GR buttons. Sticks, motion with calibration, and rumble all work. It
-has no serial console and no mouse, since the real one has neither.
+paddles (L4 and R4) become its GL and GR buttons. Sticks, motion with calibration, and rumble all work,
+and plugging it in registers the puck for waking. The gyro's strength is set per axis on the config page,
+and the trackpads can stand in for the sticks. It has no serial console and no mouse, since the real one
+has neither.
 
 The Joy-Con pair is two controllers from one puck: a right Joy-Con over USB and a left one over BLE,
 sharing the radio with the Steam Controller. The console treats them as one pair. While the right trackpad
 is touched, the right Joy-Con becomes a mouse the way a real one does lying on a table, which games such
-as Star Fox use. The left Joy-Con registers with the console once, the first time, from Change Grip/Order.
+as Star Fox use. Both halves carry motion. The left Joy-Con registers with the console once, the first
+time, from Change Grip/Order. Switching to or from the pair takes the puck off USB for a few seconds, as
+an unplug does, so a game in progress asks for the new controller by itself.
 
 The Steam dongle identity is how a controller gets paired to the puck through Steam in the first place.
 
-**Off is off.** In every controller type, with the Steam Controller turned off for a couple of seconds, the puck leaves USB, so the
-console frees its player slot, and comes back when the controller does. Steam + Y, held a quarter of a
-second, turns the controller off.
+**Off is off.** In every controller type, with the Steam Controller turned off for a couple of seconds,
+the puck leaves USB, so the console frees its player slot, and comes back when the controller does.
+Steam + Y, held a quarter of a second, turns the controller off.
 
 **Configures itself.** In dongle mode the puck appears as a small read-only USB drive holding a config
 page. Open it in Chrome or Edge and it talks back to the puck over WebSerial. Nothing to install, and no
@@ -82,8 +86,8 @@ board never appears as a drive or a serial port on any port you try, suspect the
 **A Steam Controller (2026)**, and **Steam on a PC** to pair it to the puck. Pairing happens over USB with both
 plugged into the same machine; there is no over-the-air pairing.
 
-**Chrome or Edge** for the config page. It uses WebSerial, which Firefox and Safari do not implement
-natively. There are plugins for Firefox that can allow that browser to be used.
+**Chrome or Edge** for the config page. It uses WebSerial, which Firefox and Safari lack. Firefox can
+use it through an add-on.
 
 **A Switch 2**, for the half of this that talks to a console.
 
@@ -235,12 +239,12 @@ puck picks it up before pairing again.
 
 ### 2. Pick a controller type
 
-Dongle mode is for pairing through Steam. A console understands the controller types.
+Dongle mode lasts one power-up. Once a controller is paired, the puck comes up as a **Switch 2 Pro
+Controller** on every power-up, the default type.
 
-Hold the **four back paddles** on the Steam Controller plus the button for the type you want, for two
-seconds: **B** for a Pro Controller, **B + R1** for one with the trackpad mouse, **A** for a Switch 2 Pro
-Controller, **X** for a Joy-Con pair. The puck plays that type's chime, restarts as it, and stays one on
-every power-up from then on. The config page can pick the type too.
+For another type, hold the **four back paddles** plus that type's button for two seconds, from the table
+under "Controller types" above. The puck plays that type's chime, restarts as it, and stays one from then
+on. The config page can pick the type too.
 
 ### 3. Connect to the Switch 2
 
@@ -356,8 +360,8 @@ between BLE events.
     git apply <path to this repo>/patches/ull_peripheral-accept-5ms.patch
     git apply <path to this repo>/patches/lll-radio-idle-hook.patch
 
-The first patch grew to cover connection updates too, so the Joy-Con pair's left Joy-Con stays
-connected at the HOME menu. An SDK patched with an older copy needs both again:
+The first patch now also covers connection updates, which keep the Joy-Con pair's left Joy-Con connected
+at the HOME menu. An SDK patched with the copy from the first release needs both applied again:
 
     cd <nRF Connect SDK>/zephyr
     git checkout subsys/bluetooth/controller/ll_sw

@@ -1,5 +1,5 @@
 diff --git a/subsys/bluetooth/controller/ll_sw/lll.h b/subsys/bluetooth/controller/ll_sw/lll.h
-index f35589af6fc..e7c3ac13684 100644
+index f35589af6fc..19a129e8621 100644
 --- a/subsys/bluetooth/controller/ll_sw/lll.h
 +++ b/subsys/bluetooth/controller/ll_sw/lll.h
 @@ -21,6 +21,25 @@
@@ -15,7 +15,7 @@ index f35589af6fc..e7c3ac13684 100644
 + * This threshold has to move with it, because the controller ALSO uses "below
 + * the spec floor" to select the proprietary LOW LATENCY encoding, in which the
 + * interval means (interval + 1) * CONN_LOW_LAT_INT_UNIT_US. For interval=4 that
-+ * is 5 * 500 = 2500 us -- exactly HALF what the Switch means. Accepting the
++ * is 5 * 500 = 2500 us, exactly HALF what the Switch means. Accepting the
 + * connection without also moving this made the puck anchor at 2.5 ms against a
 + * console at 5 ms; the link then died within a few seconds with reason 0x1e
 + * (invalid LL parameters), reproducibly.
@@ -106,7 +106,7 @@ index 2f29fc2ec4b..f80bf17eeb1 100644
  #else /* CONFIG_BT_CTLR_USER_CPR_INTERVAL_MIN */
  /* Proprietary user defined CPR Interval Minimum */
 diff --git a/subsys/bluetooth/controller/ll_sw/ull_peripheral.c b/subsys/bluetooth/controller/ll_sw/ull_peripheral.c
-index aa6db211ed1..cce5f0ffacf 100644
+index aa6db211ed1..dcd268035f8 100644
 --- a/subsys/bluetooth/controller/ll_sw/ull_peripheral.c
 +++ b/subsys/bluetooth/controller/ll_sw/ull_peripheral.c
 @@ -60,6 +60,15 @@
@@ -136,7 +136,7 @@ index aa6db211ed1..cce5f0ffacf 100644
 +	 * The Nintendo Switch 2 opens controller connections with interval=4
 +	 * (5.00 ms), which is out of spec. Nintendo's own controllers accept it:
 +	 * a real Joy-Con's reconnect CONNECT_IND is also interval=4 and the link
-+	 * runs for minutes. Rejecting it here is silent and total -- the
++	 * runs for minutes. Rejecting it here is silent and total. The
 +	 * peripheral never transmits, so the central sees a device that simply
 +	 * does not answer. Measured on air 2026-08-15 with the S140 SoftDevice,
 +	 * which enforces the same rule where it cannot be reached: 213

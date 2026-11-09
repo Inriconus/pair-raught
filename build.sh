@@ -62,7 +62,7 @@ fi
 # Embed the config page as a C array.
 #
 # The page ships INSIDE the firmware, served by the synthesised USB volume in
-# puck_webdisk.c, so it is regenerated here on every build -- a checked-in copy
+# puck_webdisk.c, so it is regenerated here on every build. A checked-in copy
 # would eventually be a page that disagrees with the firmware behind it, which
 # is the one failure this whole arrangement exists to prevent.
 HTML="$(dirname "$0")/config/raught.html"
