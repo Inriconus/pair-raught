@@ -449,6 +449,35 @@ uint8_t switch2_store_take_usb_mode(void)
 }
 
 /*
+ * QUICK POWER-UPS, the way back to dongle mode with no controller to send
+ * the chord. Every boot counts one and a boot that stays up clears it.
+ */
+#define NVS_ID_QUICK_BOOTS 49
+
+bool switch2_store_quick_boot(uint8_t needed)
+{
+	uint8_t n = 0;
+
+	if (!g_mounted) {
+		return false;
+	}
+	(void)nvs_read(&fs, NVS_ID_QUICK_BOOTS, &n, 1);
+	if (++n >= needed) {
+		nvs_delete(&fs, NVS_ID_QUICK_BOOTS);
+		return true;
+	}
+	(void)nvs_write(&fs, NVS_ID_QUICK_BOOTS, &n, 1);
+	return false;
+}
+
+void switch2_store_quick_boot_clear(void)
+{
+	if (g_mounted) {
+		nvs_delete(&fs, NVS_ID_QUICK_BOOTS);
+	}
+}
+
+/*
  * The boot breadcrumb (see puck_trace.h): how far the last boot got, and
  * whether it died. Two bytes, rewritten only when a boot reaches a stage it has
  * not reached before, so a running puck writes nothing.

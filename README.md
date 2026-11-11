@@ -58,6 +58,9 @@ time, from Change Grip/Order. Switching to or from the pair takes the puck off U
 an unplug does, so a game in progress asks for the new controller by itself.
 
 The Steam dongle identity is how a controller gets paired to the puck through Steam in the first place.
+Without a controller to hold the chord, such as one paired away to another puck, replug the puck three
+times in a row, pulling it within a second or two the first two times. The third power-up is the Steam
+dongle.
 
 **Off is off.** In every controller type, with the Steam Controller turned off for a couple of seconds,
 the puck leaves USB, so the console frees its player slot, and comes back when the controller does.
@@ -241,7 +244,8 @@ puck picks it up before pairing again.
 ### 2. Pick a controller type
 
 Dongle mode lasts one power-up. Once a controller is paired, the puck comes up as a **Switch 2 Pro
-Controller** on every power-up, the default type.
+Controller** on every power-up, the default type. To get back to dongle mode later, hold the four back
+paddles plus Y, or replug the puck three times quickly and leave the third one in.
 
 For another type, hold the **four back paddles** plus that type's button for two seconds, from the table
 under "Controller types" above. The puck plays that type's chime, restarts as it, and stays one from then

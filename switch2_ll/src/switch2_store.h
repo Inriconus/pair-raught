@@ -139,6 +139,15 @@ uint8_t switch2_store_load_usb_mode(void);
 uint8_t switch2_store_take_usb_mode(void);
 
 /*
+ * Count this power-up. True when it is the `needed`th in a row, the ones
+ * before it each ended within seconds, which clears the count. A boot that
+ * stays up calls
+ * switch2_store_quick_boot_clear().
+ */
+bool switch2_store_quick_boot(uint8_t needed);
+void switch2_store_quick_boot_clear(void);
+
+/*
  * The Pro Controller user-calibration mirror (SPI 0x8000-0x80FF). Blank is
  * 0xFF, which is how the console knows to fall back to the factory blocks,
  * load() leaving the buffer untouched on a miss is therefore correct.

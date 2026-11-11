@@ -1707,6 +1707,23 @@ static void security_changed(struct bt_conn *conn, bt_security_t level,
 	}
 }
 
+/*
+ * THREE QUICK REPLUGS, DONGLE MODE. A puck whose controller was paired away
+ * cannot send the chord, so the third power-up in a row, the two before it
+ * each pulled within QUICK_BOOT_MS, is the Steam dongle. Reboots of the
+ * puck's own come later than that, so they never count.
+ */
+#define QUICK_BOOTS	3
+#define QUICK_BOOT_MS	3000
+
+static void quick_boot_fn(struct k_work *work)
+{
+	ARG_UNUSED(work);
+	switch2_store_quick_boot_clear();
+}
+
+static K_WORK_DELAYABLE_DEFINE(g_quick_boot_work, quick_boot_fn);
+
 BT_CONN_CB_DEFINE(conn_callbacks) = {
 	.connected = connected,
 	.disconnected = disconnected,
@@ -1729,6 +1746,11 @@ int main(void)
 	puck_trace_boot_report();
 	puck_trace_stage(TR_STORE);
 	puck_settings_init();
+
+	if (switch2_store_quick_boot(QUICK_BOOTS)) {
+		switch2_store_save_usb_mode(PUCK_USB_MODE_DONGLE);
+	}
+	k_work_schedule(&g_quick_boot_work, K_MSEC(QUICK_BOOT_MS));
 
 	/*
 	 * USB next, and before anything else that wants to print: this builds
