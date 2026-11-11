@@ -56,6 +56,9 @@ void switch2_usb_flush(void);
 /* Whether this identity is answering as the right Joy-Con. */
 bool switch2_usb_jc(void);
 
+/* Fresh Steam Controller input, so send a report now. */
+void switch2_usb_input_ready(void);
+
 /* The left Joy-Con's rumble, an output report 0x01 as BLE writes it, played
  * on the left side.
  */

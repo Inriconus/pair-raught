@@ -1076,11 +1076,11 @@ void switch2_usb_mask_iso(void)
 #define NS2_BULKIN_BUSY	4
 
 /*
- * How often input reports go out. A real controller's HID endpoints declare
- * an interval of 4 ms; the BLE stream runs at 30 ms and consoles are content
- * with that, so this sits between the two.
+ * How often input reports go out without fresh input, a real controller's
+ * 4 ms. Fresh input from the Steam Controller sends one at once, see
+ * switch2_usb_input_ready().
  */
-#define NS2_IN_PERIOD_MS 8
+#define NS2_IN_PERIOD_MS 4
 
 struct ns2_data {
 	atomic_t state;
@@ -1303,8 +1303,8 @@ static void ns2_motion(uint8_t *m, bool mouse_pose, struct ns2_imu *st)
 	int32_t g[3] = { 0, 0, 0 };
 
 	/* The totals take every millisecond that passed; only the count field
-	 * is three bits wide. A real controller reports every 4 ms, we report
-	 * every 8, so the field saturates and the totals must not.
+	 * is three bits wide, so it saturates on a late report and the totals
+	 * must not.
 	 */
 	st->last_ms = now;
 	dt = CLAMP(dt, 1u, 50u);
@@ -1874,6 +1874,13 @@ static void ns2_in_fn(struct k_work *work)
 
 again:
 	k_work_schedule(&ns2_in, K_MSEC(NS2_IN_PERIOD_MS));
+}
+
+void switch2_usb_input_ready(void)
+{
+	if (g_c_data != NULL) {
+		k_work_reschedule(&ns2_in, K_NO_WAIT);
+	}
 }
 
 /* One reply on the bulk IN endpoint. Dropped if one is still in flight. */

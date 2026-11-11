@@ -814,11 +814,12 @@ static void rf_decode_f1(int slot, uint8_t rxlen)
 		    (size_t)(idx + 2) + tlen <= sizeof(rfrx) &&
 		    (rfrx[idx + 2] == 0x45 || rfrx[idx + 2] == 0x42)) {
 			const uint8_t *rep = &rfrx[idx + 2];
+			bool fresh = rep[1] != g_last_seq[slot];
 
 			/* rep[1] is the sequence counter; a repeat means the
 			 * poll caught the same report twice.
 			 */
-			if (rep[1] != g_last_seq[slot]) {
+			if (fresh) {
 				g_last_seq[slot] = rep[1];
 				g_fresh[slot]++;
 			}
@@ -841,6 +842,10 @@ static void rf_decode_f1(int slot, uint8_t rxlen)
 					g_motion_short++;
 					g_short_len = (uint8_t)got;
 				}
+			}
+
+			if (fresh && slot == 0) {
+				switch2_usb_input_ready();
 			}
 
 			puck_hid_send_input(slot, rep[0], rep + 1,
