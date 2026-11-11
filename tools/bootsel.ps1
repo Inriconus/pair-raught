@@ -9,12 +9,17 @@
         powershell -ExecutionPolicy Bypass -File tools/bootsel.ps1
 
     The drive appears a second or so later.
+
+    -Dongle instead reboots it into Steam dongle mode for one power-up, for
+    a puck whose controller can no longer send the chord. -Pro1 reboots it
+    as the Switch 1 Pro Controller, which has a serial console.
 #>
 param(
     [string]$VendorId  = "057E",
     [string]$ProductId = "2069",
     [switch]$List,
-    [switch]$Pro1
+    [switch]$Pro1,
+    [switch]$Dongle
 )
 
 Add-Type -TypeDefinition @'
@@ -95,7 +100,10 @@ if (-not $path) {
 
 # report 2, then the signature, padded to the 63 bytes the report declares
 $report = New-Object byte[] 64
-if ($Pro1) {
+if ($Dongle) {
+    # come back as the Steam dongle, to pair a controller again
+    [byte[]]$magic = 0x02, 0x52, 0x47, 0x54, 0x44, 0x4E, 0x47, 0x4C   # 02 R G T D N G L
+} elseif ($Pro1) {
     # come back as the Switch 1 Pro Controller, which has a serial console
     [byte[]]$magic = 0x02, 0x52, 0x47, 0x54, 0x50, 0x52, 0x4F, 0x31   # 02 R G T P R O 1
 } else {

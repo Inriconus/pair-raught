@@ -296,6 +296,14 @@ static const uint8_t NS2_BOOT_MAGIC[] = { 0x02, 'R', 'G', 'T', 'B', 'O', 'O', 'T
  */
 static const uint8_t NS2_PRO1_MAGIC[] = { 0x02, 'R', 'G', 'T', 'P', 'R', 'O', '1' };
 
+/*
+ * And straight to the Steam dongle, one boot, for a puck whose controller
+ * can no longer send the chord, such as one paired away to another puck.
+ */
+static const uint8_t NS2_DONGLE_MAGIC[] = { 0x02, 'R', 'G', 'T', 'D', 'N', 'G', 'L' };
+
+static uint8_t g_poke_mode;
+
 static void ns2_boot_fn(struct k_work *work)
 {
 	ARG_UNUSED(work);
@@ -306,12 +314,14 @@ static void ns2_boot_fn(struct k_work *work)
 	NVIC_SystemReset();
 }
 
-static void ns2_pro1_fn(struct k_work *work)
+static void ns2_mode_fn(struct k_work *work)
 {
 	ARG_UNUSED(work);
 
-	printk("usb: asked over HID to come back as a Pro Controller, one boot\n");
-	switch2_store_save_usb_mode(PUCK_USB_MODE_PRO1);
+	printk("usb: asked over HID to come back as %s, one boot\n",
+	       g_poke_mode == PUCK_USB_MODE_DONGLE ? "the Steam dongle"
+						   : "a Pro Controller");
+	switch2_store_save_usb_mode(g_poke_mode);
 	switch2_usb_flush();
 	k_sleep(K_MSEC(150));
 	sys_reboot(SYS_REBOOT_COLD);
@@ -319,7 +329,7 @@ static void ns2_pro1_fn(struct k_work *work)
 
 /* Not from the USB thread, so the report is acknowledged first. */
 static K_WORK_DELAYABLE_DEFINE(ns2_boot, ns2_boot_fn);
-static K_WORK_DELAYABLE_DEFINE(ns2_pro1, ns2_pro1_fn);
+static K_WORK_DELAYABLE_DEFINE(ns2_mode, ns2_mode_fn);
 
 /*
  * RUMBLE: HID output report 0x02, the left motor at byte 1 and the right at
@@ -465,7 +475,14 @@ static void ns2_record_out(bool bulk, const uint8_t *data, size_t len)
 		}
 		if (len >= sizeof(NS2_PRO1_MAGIC) &&
 		    memcmp(data, NS2_PRO1_MAGIC, sizeof(NS2_PRO1_MAGIC)) == 0) {
-			k_work_schedule(&ns2_pro1, K_MSEC(50));
+			g_poke_mode = PUCK_USB_MODE_PRO1;
+			k_work_schedule(&ns2_mode, K_MSEC(50));
+			return;
+		}
+		if (len >= sizeof(NS2_DONGLE_MAGIC) &&
+		    memcmp(data, NS2_DONGLE_MAGIC, sizeof(NS2_DONGLE_MAGIC)) == 0) {
+			g_poke_mode = PUCK_USB_MODE_DONGLE;
+			k_work_schedule(&ns2_mode, K_MSEC(50));
 			return;
 		}
 

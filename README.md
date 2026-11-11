@@ -181,7 +181,8 @@ contacts needed.
 
 As a Switch 2 Pro Controller the puck has no drive and no serial port, so from a Windows PC run
 `tools/bootsel.ps1`, which asks it for the bootloader over USB. With `-Pro1` it restarts once as the
-Switch 1 Pro Controller instead, which has a serial port.
+Switch 1 Pro Controller instead, which has a serial port. With `-Dongle` it restarts once in Steam
+dongle mode, the way back for a puck whose controller was paired away and can no longer send the chord.
 
     powershell -ExecutionPolicy Bypass -File tools/bootsel.ps1
 
