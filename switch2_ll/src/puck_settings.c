@@ -431,7 +431,7 @@ struct cfg_field {
 /* One table drives get, set and validation, adding a setting here is enough. */
 static const struct cfg_field CFG_FIELDS[] = {
 	{ "wake.enabled",     &g_cfg.wake_enabled,     1, 0, 1 },
-	{ "wake.unlock",      &g_cfg.unlock_enabled,   1, 0, 1 },
+	{ "wake.unlock",      &g_cfg.unlock_enabled,   1, 0, 3 },
 	{ "wake.sound",       &g_cfg.wake_sound,       1, 0, 1 },
 	{ "chime.volume",     &g_cfg.chime_volume,     1, 0, 100 },
 	{ "chime.mode",       &g_cfg.mode_sound,       1, 0, 1 },

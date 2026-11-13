@@ -59,6 +59,17 @@ bool switch2_usb_jc(void);
 /* Fresh Steam Controller input, so send a report now. */
 void switch2_usb_input_ready(void);
 
+/*
+ * The wake test, wake.unlock 2 or 3. Press B over USB to clear the lock
+ * screen, with the BLE unlock's timing. The whole sequence takes
+ * switch2_usb_unlock_ms().
+ */
+void switch2_usb_unlock_start(void);
+uint32_t switch2_usb_unlock_ms(void);
+
+/* Whether B is down right now in that sequence, for every USB type. */
+bool switch2_usb_unlock_b(void);
+
 /* The left Joy-Con's rumble, an output report 0x01 as BLE writes it, played
  * on the left side.
  */

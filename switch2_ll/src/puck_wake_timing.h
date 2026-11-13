@@ -56,6 +56,10 @@ void wake_timing_dump(void);
 #define BOOT_EV_DETACH_PRO 0xF3	/* left the bus, to come back as a Pro 2 */
 #define BOOT_EV_ATTACH     0xF4	/* back on the bus after a detach */
 #define BOOT_EV_DETACH_DARK 0xE7	/* left the bus, the controller off */
+#define BOOT_EV_WOKE_BOOT  0xE5	/* booted with a wake in flight, power was cut */
+#define BOOT_EV_USB_UNLOCK 0xE4	/* the wake test pressed B over USB */
+#define BOOT_EV_WAKE_REFUSED 0xE3	/* a wake hold while the console was awake */
+#define BOOT_EV_PRO1_REPLUG  0xE2	/* configured with no handshake, replugged */
 #define BOOT_EV_BLE_CONN   0xF5	/* a BLE central connected */
 #define BOOT_EV_BLE_STREAM 0xF6	/* the console opened the BLE report stream */
 #define BOOT_EV_BLE_REG    0xF7	/* registration over BLE completed */
@@ -83,6 +87,12 @@ void boot_record_init(void);
 
 /* Save the records now if any are waiting, held while BLE shared the radio. */
 void boot_record_flush(void);
+
+/* Save what a wake hold saw at once, for 'l'. Kept apart from the boot
+ * records, which the Joy-Con pair holds back and a wake's reboots push out.
+ */
+void wake_check_record(uint8_t mode, bool configured, bool suspended,
+		       bool streaming, bool refused);
 
 /* A usbd_msg_type, or one of BOOT_EV_*. Call from thread context. */
 void boot_record_event(uint8_t type);

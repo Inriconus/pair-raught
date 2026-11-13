@@ -477,6 +477,50 @@ void switch2_store_quick_boot_clear(void)
 	}
 }
 
+/* A wake in flight, so the boot after a power cut knows it followed one. */
+#define NVS_ID_WOKE 50
+
+void switch2_store_set_woke(bool on)
+{
+	uint8_t one = 1;
+
+	if (!g_mounted) {
+		return;
+	}
+	if (on) {
+		(void)nvs_write(&fs, NVS_ID_WOKE, &one, 1);
+	} else {
+		nvs_delete(&fs, NVS_ID_WOKE);
+	}
+}
+
+/* What the last wake hold saw, struct wake_check in puck_wake_timing.c. */
+#define NVS_ID_WAKE_CHECK 51
+
+void switch2_store_save_wake_check(const void *rec, size_t len)
+{
+	if (g_mounted) {
+		(void)nvs_write(&fs, NVS_ID_WAKE_CHECK, rec, len);
+	}
+}
+
+bool switch2_store_load_wake_check(void *rec, size_t len)
+{
+	return g_mounted &&
+	       nvs_read(&fs, NVS_ID_WAKE_CHECK, rec, len) == (ssize_t)len;
+}
+
+bool switch2_store_take_woke(void)
+{
+	uint8_t v = 0;
+
+	if (!g_mounted || nvs_read(&fs, NVS_ID_WOKE, &v, 1) != 1) {
+		return false;
+	}
+	nvs_delete(&fs, NVS_ID_WOKE);
+	return v == 1;
+}
+
 /*
  * The boot breadcrumb (see puck_trace.h): how far the last boot got, and
  * whether it died. Two bytes, rewritten only when a boot reaches a stage it has

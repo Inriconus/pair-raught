@@ -1522,7 +1522,61 @@ static bool jc_mousing(void)
 	return last_touch && now - last_touch < JC_MOUSE_TAIL_MS;
 }
 
+/*
+ * The wake test's unlock over USB. B pressed wake.presses times, timed as the
+ * BLE presses are, with a report counted as about 30 ms.
+ */
+#define UNLOCK_TICK_MS 30
+
+static uint32_t g_unlock_at;	/* uptime of the first press, 0 for none */
+
+uint32_t switch2_usb_unlock_ms(void)
+{
+	return (g_cfg.unlock_delay +
+		g_cfg.unlock_presses * (g_cfg.unlock_down + g_cfg.unlock_up) +
+		g_cfg.unlock_settle) * UNLOCK_TICK_MS;
+}
+
+void switch2_usb_unlock_start(void)
+{
+	uint32_t at = k_uptime_get_32() + g_cfg.unlock_delay * UNLOCK_TICK_MS;
+
+	g_unlock_at = at ? at : 1;
+	boot_record_event(BOOT_EV_USB_UNLOCK);
+	printk("usb: unlock over USB, %u presses of B after %u ms\n",
+	       g_cfg.unlock_presses, g_cfg.unlock_delay * UNLOCK_TICK_MS);
+}
+
+bool switch2_usb_unlock_b(void)
+{
+	uint32_t now = k_uptime_get_32();
+	uint32_t period = (g_cfg.unlock_down + g_cfg.unlock_up) * UNLOCK_TICK_MS;
+	uint32_t t;
+
+	if (!g_unlock_at || (int32_t)(now - g_unlock_at) < 0) {
+		return false;
+	}
+	t = now - g_unlock_at;
+	if (t >= period * g_cfg.unlock_presses) {
+		g_unlock_at = 0;
+		printk("usb: unlock presses done\n");
+		return false;
+	}
+	return t % period < g_cfg.unlock_down * UNLOCK_TICK_MS;
+}
+
+static void ns2_build_report_body(uint8_t *report);
+
+/* B is byte 3 bit 0 in the Pro Controller 2's report and the Joy-Con's. */
 static void ns2_build_report(uint8_t *report)
+{
+	ns2_build_report_body(report);
+	if (switch2_usb_unlock_b()) {
+		report[3] |= 0x01;
+	}
+}
+
+static void ns2_build_report_body(uint8_t *report)
 {
 	/*
 	 * As the right Joy-Con, its own 0x08 while the right pad is in use,
@@ -1556,7 +1610,6 @@ static void ns2_build_report(uint8_t *report)
 	memcpy(report, NS2_REPORT_IDLE, 64);
 	report[1] = g_report_seq++;
 	ns2_live_input(report);
-
 
 	if (g_features & NS2_FEATURE_MOTION) {
 		report[12] = 0x38;

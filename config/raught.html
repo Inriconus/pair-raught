@@ -271,8 +271,15 @@
         <div class="ctl"><input type="checkbox" data-key="wake.enabled"></div>
       </div>
       <div class="row">
-        <label>Clear the lock screen</label>
-        <div class="ctl"><input type="checkbox" data-key="wake.unlock"></div>
+        <label>Clear the lock screen<div class="hint">The two USB choices are a test</div></label>
+        <div class="ctl">
+          <select data-key="wake.unlock">
+            <option value="0">Off</option>
+            <option value="1">Over Bluetooth</option>
+            <option value="2">Over USB, after the stream</option>
+            <option value="3">Over USB, at the connection</option>
+          </select>
+        </div>
       </div>
       <div class="row">
         <label>Play a sound<div class="hint">The wake chime, before waking</div></label>

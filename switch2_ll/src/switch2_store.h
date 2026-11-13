@@ -148,6 +148,18 @@ bool switch2_store_quick_boot(uint8_t needed);
 void switch2_store_quick_boot_clear(void);
 
 /*
+ * Set while a wake is in flight and cleared when it ends without a reboot.
+ * Still set at boot means the console cut USB power during the wake. Taking
+ * it clears it.
+ */
+void switch2_store_set_woke(bool on);
+bool switch2_store_take_woke(void);
+
+/* The last wake hold's check, saved at once. See puck_wake_timing.c. */
+void switch2_store_save_wake_check(const void *rec, size_t len);
+bool switch2_store_load_wake_check(void *rec, size_t len);
+
+/*
  * The Pro Controller user-calibration mirror (SPI 0x8000-0x80FF). Blank is
  * 0xFF, which is how the console knows to fall back to the factory blocks,
  * load() leaving the buffer untouched on a miss is therefore correct.

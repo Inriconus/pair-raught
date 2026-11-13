@@ -336,6 +336,9 @@ static void input_prefix(uint8_t *out)
 		rx = switch_pro_axis(in.rx);
 		ry = switch_pro_axis(in.ry);
 	}
+	if (switch2_usb_unlock_b()) {
+		jc |= JC_BTN_B;		/* the wake test's unlock */
+	}
 
 	out[0] = g_timer++;
 
@@ -1107,6 +1110,11 @@ void switch_pro_usb_task(void)
 
 	build_0x30(body);
 	pro_send(0x30, body);
+}
+
+bool switch_pro_usb_streaming(void)
+{
+	return g_report_mode == 0x30;
 }
 
 void switch_pro_usb_dump(void)

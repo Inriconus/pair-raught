@@ -968,8 +968,11 @@ static uint16_t g_unlock_done_at;	/* tick after which the link is released */
 
 void switch2_gatt_begin_unlock(void)
 {
+	/* 1 presses here. 2 and 3 are the wake test, pressing over USB. */
+	bool ble = g_cfg.unlock_enabled == 1;
+
 	g_press_mode = PRESS_UNLOCK;
-	g_unlock_left = g_cfg.unlock_enabled ? UNLOCK_PRESSES : 0;
+	g_unlock_left = ble ? UNLOCK_PRESSES : 0;
 	g_unlock_tick = 0;
 
 	/*
@@ -978,12 +981,16 @@ void switch2_gatt_begin_unlock(void)
 	 * delay and every press slot, about 5.5 s at the defaults, with nothing
 	 * being pressed.
 	 */
-	g_unlock_done_at = g_cfg.unlock_enabled
+	g_unlock_done_at = ble
 		? UNLOCK_DELAY + UNLOCK_PRESSES * (UNLOCK_DOWN + UNLOCK_UP) +
 			  UNLOCK_SETTLE
 		: UNLOCK_SETTLE;
 
-	if (g_cfg.unlock_enabled) {
+	if (g_cfg.unlock_enabled >= 2) {
+		printk("\n*** WAKE TEST: releasing BLE at the stream, the "
+		       "unlock goes over USB ***\n");
+		switch2_usb_unlock_start();
+	} else if (ble) {
 		printk("\n*** UNLOCK: pressing %u times to clear the lock "
 		       "screen ***\n", UNLOCK_PRESSES);
 	} else {

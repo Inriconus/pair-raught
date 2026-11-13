@@ -50,6 +50,19 @@ bool puck_usb_needs_rf(void);
  */
 bool puck_usb_is_dual(void);
 
+/*
+ * A console is awake and reading this pad. A sleeping Switch 2 restarts the
+ * puck and never configures the new boot, so being configured this boot on
+ * a bus that is not suspended means awake.
+ */
+bool puck_usb_console_awake(void);
+
+/* A host has configured the device since the last bus reset. */
+bool puck_usb_configured(void);
+
+/* The host has suspended the bus. */
+bool puck_usb_suspended(void);
+
 /* The USB mode this boot took, PUCK_USB_MODE_* in switch2_store.h. */
 uint8_t puck_usb_mode_now(void);
 

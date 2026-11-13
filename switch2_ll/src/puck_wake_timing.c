@@ -338,6 +338,18 @@ static const char *ev_name(uint8_t t)
 	if (t == BOOT_EV_DETACH_DARK) {
 		return "USB detach, the controller off";
 	}
+	if (t == BOOT_EV_WOKE_BOOT) {
+		return "boot during a wake, USB power was cut";
+	}
+	if (t == BOOT_EV_USB_UNLOCK) {
+		return "unlock press over USB";
+	}
+	if (t == BOOT_EV_WAKE_REFUSED) {
+		return "wake hold ignored, the console awake";
+	}
+	if (t == BOOT_EV_PRO1_REPLUG) {
+		return "configured with no handshake, replugged";
+	}
 	if (t == BOOT_EV_BLE_CONN) {
 		return "BLE connected";
 	}
@@ -467,9 +479,53 @@ void wake_timing_write(uint16_t handle)
 	g_nwrites++;
 }
 
+/* The last wake hold and what the console looked like then. */
+struct wake_check {
+	uint32_t boot_no;
+	uint32_t ms;
+	uint8_t mode;		/* PUCK_USB_MODE_* */
+	uint8_t configured;
+	uint8_t suspended;
+	uint8_t streaming;
+	uint8_t refused;
+	uint8_t pad[3];
+};
+
+void wake_check_record(uint8_t mode, bool configured, bool suspended,
+		       bool streaming, bool refused)
+{
+	struct wake_check c = {
+		.boot_no = g_boots[0].boot_no,
+		.ms = k_uptime_get_32(),
+		.mode = mode,
+		.configured = configured,
+		.suspended = suspended,
+		.streaming = streaming,
+		.refused = refused,
+	};
+
+	switch2_store_save_wake_check(&c, sizeof(c));
+}
+
+static void wake_check_dump(void)
+{
+	struct wake_check c;
+
+	if (!switch2_store_load_wake_check(&c, sizeof(c))) {
+		printk("\nlast wake hold: none recorded\n");
+		return;
+	}
+	printk("\nlast wake hold: boot %u at %u ms, usb mode %u\n"
+	       "  configured=%u suspended=%u streaming=%u -> %s\n",
+	       c.boot_no, c.ms, c.mode, c.configured, c.suspended, c.streaming,
+	       c.refused ? "ignored" : "woke");
+}
+
 void wake_timing_dump(void)
 {
 	struct wake_record r;
+
+	wake_check_dump();
 
 	if (!switch2_store_load_wake_timing(&r, sizeof(r)) ||
 	    r.version != WT_VERSION) {

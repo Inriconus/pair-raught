@@ -108,10 +108,50 @@ static bool g_is_pro2;	/* the Pro Controller 2 identity is up */
  * Pro Controller 2 identity takes all of them, which is how its record knows
  * whether a host began enumerating at all.
  */
+static bool g_configured;	/* a host has configured the device, this bus session */
+
+/*
+ * A Switch 2 woken with the puck as a Switch 1 Pro Controller configured it
+ * and then never ran the handshake, which left the pad dead and no unlock
+ * possible. Leaving the bus once and coming back is a plug-in to the console.
+ */
+#define PRO1_HANDSHAKE_S 5
+
+static void pro1_handshake_fn(struct k_work *work)
+{
+	static bool replugged;
+
+	ARG_UNUSED(work);
+	if (replugged || !g_configured || switch_pro_usb_streaming() ||
+	    usbd_is_suspended(&puck_usbd)) {
+		return;
+	}
+	replugged = true;
+	printk("usb: configured but no handshake in %d s, replugging once\n",
+	       PRO1_HANDSHAKE_S);
+	boot_record_event(BOOT_EV_PRO1_REPLUG);
+	(void)usbd_disable(&puck_usbd);
+	k_sleep(K_MSEC(200));
+	(void)usbd_enable(&puck_usbd);
+}
+
+static K_WORK_DELAYABLE_DEFINE(g_pro1_handshake_work, pro1_handshake_fn);
+
 static void usb_msg_cb(struct usbd_context *const ctx,
 		       const struct usbd_msg *const msg)
 {
 	ARG_UNUSED(ctx);
+
+	if (msg->type == USBD_MSG_CONFIGURATION) {
+		g_configured = msg->status != 0;
+		if (g_configured && g_is_pro && !g_is_pro2) {
+			k_work_reschedule(&g_pro1_handshake_work,
+					  K_SECONDS(PRO1_HANDSHAKE_S));
+		}
+	} else if (msg->type == USBD_MSG_RESET ||
+		   msg->type == USBD_MSG_VBUS_REMOVED) {
+		g_configured = false;
+	}
 
 	if (g_is_pro2) {
 		switch2_usb_bus_event(msg->type);
@@ -539,6 +579,24 @@ bool puck_usb_needs_rf(void)
 bool puck_usb_is_dual(void)
 {
 	return g_dual;
+}
+
+bool puck_usb_configured(void)
+{
+	return g_configured;
+}
+
+bool puck_usb_suspended(void)
+{
+	return usbd_is_suspended(&puck_usbd);
+}
+
+bool puck_usb_console_awake(void)
+{
+	/* The configuration, not the handshake. A console woken with the
+	 * Switch 1 Pro Controller configured it and skipped the handshake.
+	 */
+	return g_is_pro && g_configured && !puck_usb_suspended();
 }
 
 uint8_t puck_usb_mode_now(void)

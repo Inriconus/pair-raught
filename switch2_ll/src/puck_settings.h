@@ -48,7 +48,9 @@ struct puck_settings {
 
 	/* --- waking a sleeping console ------------------------------------ */
 	uint8_t wake_enabled;		/* 0 = the chord does nothing */
-	uint8_t unlock_enabled;		/* 0 = wake, but do not press anything */
+	uint8_t unlock_enabled;		/* 0 = wake, but do not press anything,
+					 * 1 = press over BLE, 2 and 3 = the
+					 * wake test, press over USB */
 	/*
 	 * Versions 12 and 13 kept the reported firmware here, where unlock_mask
 	 * was. It moved to struct puck_fw in 14, which needed more room.

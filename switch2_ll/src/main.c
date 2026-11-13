@@ -1073,6 +1073,7 @@ static void wake_work_fn(struct k_work *work)
 	g_wake_active = true;
 	g_wake_request = true;
 	switch2_gatt_set_wake_pending(true);
+	switch2_store_set_woke(true);
 
 	enter_ble_mode();
 
@@ -1105,6 +1106,7 @@ static void wake_timeout_fn(struct k_work *work)
 	g_wake_active = false;
 	g_wake_request = false;
 	switch2_gatt_set_wake_pending(false);
+	switch2_store_set_woke(false);
 	g_silent = true;
 	build_adv_data();
 
@@ -1329,7 +1331,9 @@ static bool wake_boot(void)
 static void wake_reboot_fn(struct k_work *work)
 {
 	ARG_UNUSED(work);
+	switch2_store_set_woke(false);	/* a reboot of its own, not a power cut */
 	printk("wake: rebooting into the saved type\n");
+	switch2_usb_flush();	/* the Joy-Con pair holds its records */
 	sys_reboot(SYS_REBOOT_COLD);
 }
 
@@ -1369,10 +1373,18 @@ void switch2_request_wake(int slot)
 		printk("wake: already on BLE, ignoring the macro\n");
 		return;
 	}
-	/*
-	 * Whatever the USB side looks like. A sleeping Switch 2 keeps reading
-	 * a wired pad, as does a PC running Steam, so the hold alone decides.
+	/* Nothing to wake, and a wake would take the controller off RF for
+	 * seconds in the middle of play.
 	 */
+	bool awake = puck_usb_console_awake();
+
+	wake_check_record(puck_usb_mode_now(), puck_usb_configured(),
+			  puck_usb_suspended(), switch_pro_usb_streaming(), awake);
+	if (awake) {
+		printk("wake: the console is awake and reading this pad, ignoring\n");
+		boot_record_event(BOOT_EV_WAKE_REFUSED);
+		return;
+	}
 	if (!g_have_host) {
 		printk("wake: no console stored, so there is nothing to wake --\n"
 		       "      register with one first ('p', then Change Grip/Order)\n");
@@ -1408,6 +1420,27 @@ void switch2_request_wake(int slot)
 	}
 }
 
+/* The wake ended with the puck still powered. Kept a while, in case the
+ * console cuts USB power a little later.
+ */
+#define WOKE_CLEAR_S 10
+
+static void woke_clear_fn(struct k_work *work)
+{
+	ARG_UNUSED(work);
+	switch2_store_set_woke(false);
+}
+
+static K_WORK_DELAYABLE_DEFINE(g_woke_clear_work, woke_clear_fn);
+
+/* The wake test, wake.unlock 3. BLE lets go at the first connection. */
+static void wake_release_fn(struct k_work *work)
+{
+	ARG_UNUSED(work);
+	switch2_wake_complete();
+}
+
+static K_WORK_DELAYABLE_DEFINE(g_wake_release_work, wake_release_fn);
 
 void switch2_wake_complete(void)
 {
@@ -1430,10 +1463,18 @@ void switch2_wake_complete(void)
 		k_work_cancel_delayable(&g_wake_timeout_work);
 		wake_timing_mark(WT_RELEASE);
 		if (wake_boot()) {
-			/* time for the wake record to save */
-			k_work_schedule(&g_wake_reboot_work, K_SECONDS(1));
+			/* Time for the wake record to save, and for the wake
+			 * test's presses over USB to finish.
+			 */
+			uint32_t ms = 1000;
+
+			if (g_cfg.unlock_enabled >= 2) {
+				ms += switch2_usb_unlock_ms();
+			}
+			k_work_schedule(&g_wake_reboot_work, K_MSEC(ms));
 			return;
 		}
+		k_work_schedule(&g_woke_clear_work, K_SECONDS(WOKE_CLEAR_S));
 		printk("  wake done: handing the radio back to RF\n");
 		request_rf_mode();
 		return;
@@ -1639,6 +1680,15 @@ static void connected(struct bt_conn *conn, uint8_t err)
 	}
 	boot_record_event(BOOT_EV_BLE_CONN);
 
+	if (g_wake_active && g_cfg.unlock_enabled == 3) {
+		printk("\n*** WAKE TEST: releasing BLE at the connection, the "
+		       "unlock goes over USB ***\n");
+		switch2_gatt_set_wake_pending(false);
+		switch2_usb_unlock_start();
+		k_work_schedule(&g_wake_release_work,
+				K_MSEC(g_cfg.unlock_settle * 30));
+	}
+
 	/*
 	 * Log WHO connected, not just the interval.
 	 *
@@ -1774,6 +1824,35 @@ static void quick_boot_fn(struct k_work *work)
 
 static K_WORK_DELAYABLE_DEFINE(g_quick_boot_work, quick_boot_fn);
 
+/*
+ * The wake test. A boot with a wake still in flight means the console cut
+ * USB power during it, so the presses over USB have to start again here,
+ * once the console has configured the pad.
+ */
+#define WOKE_WAIT_MS	100
+#define WOKE_TRIES	200	/* 20 s, past a Switch 1 Pro replug */
+
+static bool g_woke_boot;
+
+static void woke_unlock_fn(struct k_work *work);
+static K_WORK_DELAYABLE_DEFINE(g_woke_unlock_work, woke_unlock_fn);
+
+static void woke_unlock_fn(struct k_work *work)
+{
+	static int tries;
+
+	ARG_UNUSED(work);
+	if (switch2_usb_configured() || switch_pro_usb_streaming()) {
+		switch2_usb_unlock_start();
+		return;
+	}
+	if (++tries < WOKE_TRIES) {
+		k_work_schedule(&g_woke_unlock_work, K_MSEC(WOKE_WAIT_MS));
+	} else {
+		printk("wake test: the pad was never configured, no presses\n");
+	}
+}
+
 BT_CONN_CB_DEFINE(conn_callbacks) = {
 	.connected = connected,
 	.disconnected = disconnected,
@@ -1801,6 +1880,14 @@ int main(void)
 		switch2_store_save_usb_mode(PUCK_USB_MODE_DONGLE);
 	}
 	k_work_schedule(&g_quick_boot_work, K_MSEC(QUICK_BOOT_MS));
+
+	g_woke_boot = switch2_store_take_woke();
+	if (g_woke_boot) {
+		boot_record_event(BOOT_EV_WOKE_BOOT);
+		if (g_cfg.unlock_enabled >= 2) {
+			k_work_schedule(&g_woke_unlock_work, K_MSEC(WOKE_WAIT_MS));
+		}
+	}
 
 	/*
 	 * USB next, and before anything else that wants to print: this builds
@@ -1873,6 +1960,10 @@ int main(void)
 	k_sleep(K_SECONDS(8));
 	printk("\n--- console up; starting the radio in %s mode ---\n",
 	       g_pairing ? "PAIRING" : "WAKE");
+	if (g_woke_boot) {
+		printk("wake test: this boot came during a wake, USB power "
+		       "was cut\n");
+	}
 	printk("keys: p=pairing advert  w=wake advert  g=dump GATT  "
 	       "h=HOME/wake  b=bootloader drive\n");
 

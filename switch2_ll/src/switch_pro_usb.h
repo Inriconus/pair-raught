@@ -67,6 +67,9 @@ uint8_t switch_pro_mouse_step(int *dx, int *dy);
 /* Per-slot handshake and stream state. Bound to console key 's'. */
 void switch_pro_usb_dump(void);
 
+/* The console has selected report mode 0x30, so input reaches it. */
+bool switch_pro_usb_streaming(void);
+
 /* Bytes written in the motion-calibration mirror; 0 means none stored. */
 /* Load the stored motion calibration. Call once, in any USB mode. */
 void switch_pro_usb_load_cal(void);
