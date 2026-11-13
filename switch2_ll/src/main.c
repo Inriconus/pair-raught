@@ -240,6 +240,36 @@ static volatile int g_adv_err;
 static bool g_silent;
 static bool g_dual_known;	/* the dual test's left Joy-Con is registered */
 
+/*
+ * A key only counts when it arrives alone. A Linux tty echoes the puck's own
+ * output back until the port goes raw, and that output is full of 'b'.
+ */
+#define KEY_QUIET_MS 20
+
+struct rx_byte {
+	uint32_t ms;
+	int ch;
+};
+
+K_MSGQ_DEFINE(g_rx_q, sizeof(struct rx_byte), 64, 4);
+
+/* Stamps each byte, so the console thread can tell a keypress from a burst. */
+static void console_rx_thread(void *a, void *b, void *c)
+{
+	ARG_UNUSED(a); ARG_UNUSED(b); ARG_UNUSED(c);
+
+	console_init();
+
+	while (1) {
+		struct rx_byte rx = { .ch = console_getchar() };
+
+		rx.ms = k_uptime_get_32();
+		k_msgq_put(&g_rx_q, &rx, K_FOREVER);
+	}
+}
+
+K_THREAD_DEFINE(console_rx_tid, 512, console_rx_thread, NULL, NULL, NULL, 7, 0, 0);
+
 static void console_thread(void *a, void *b, void *c)
 {
 	ARG_UNUSED(a); ARG_UNUSED(b); ARG_UNUSED(c);
@@ -258,11 +288,22 @@ static void console_thread(void *a, void *b, void *c)
 	static char line[1280];
 	static uint16_t used;
 	static bool in_cmd;
-
-	console_init();
+	struct rx_byte rx, next;
+	bool have_next = false;
+	uint32_t last_ms = 0;
 
 	while (1) {
-		int ch = console_getchar();
+		if (have_next) {
+			rx = next;
+			have_next = false;
+		} else {
+			k_msgq_get(&g_rx_q, &rx, K_FOREVER);
+		}
+
+		int ch = rx.ch;
+		uint32_t gap = rx.ms - last_ms;
+
+		last_ms = rx.ms;
 
 		if (in_cmd) {
 			if (ch == '\r' || ch == '\n') {
@@ -283,6 +324,15 @@ static void console_thread(void *a, void *b, void *c)
 		if (ch == '$') {
 			in_cmd = true;
 			used = 0;
+			continue;
+		}
+
+		/* Quiet before and after, or it is part of a burst. */
+		if (gap < KEY_QUIET_MS) {
+			continue;
+		}
+		if (k_msgq_get(&g_rx_q, &next, K_MSEC(KEY_QUIET_MS)) == 0) {
+			have_next = true;
 			continue;
 		}
 
