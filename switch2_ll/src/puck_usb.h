@@ -71,6 +71,17 @@ uint8_t puck_usb_mode_now(void);
  */
 void puck_usb_present(bool on);
 
+/*
+ * A Pro Controller 2 boot stays off the bus until its controller answers, so
+ * a console sees no pad with the controller off. Call before puck_usb_init().
+ * Only the saved Pro Controller 2 type with a controller bonded is held.
+ * puck_usb_present(true) attaches.
+ */
+void puck_usb_hold_at_boot(bool hold);
+
+/* This boot is held off the bus and has not attached yet. */
+bool puck_usb_held(void);
+
 /* Print this boot's USB identity and the previous one. Bound to console key 's'. */
 void puck_usb_dump_mode(void);
 

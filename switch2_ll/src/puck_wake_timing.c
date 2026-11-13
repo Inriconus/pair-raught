@@ -350,6 +350,9 @@ static const char *ev_name(uint8_t t)
 	if (t == BOOT_EV_PRO1_REPLUG) {
 		return "configured with no handshake, replugged";
 	}
+	if (t == BOOT_EV_USB_HELD) {
+		return "off USB until the controller answers";
+	}
 	if (t == BOOT_EV_BLE_CONN) {
 		return "BLE connected";
 	}

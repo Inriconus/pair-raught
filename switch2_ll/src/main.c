@@ -1028,7 +1028,9 @@ static void request_rf_mode(void)
 
 static void pro_boot_schedule(void)
 {
-	if (g_usb_configured) {
+	if (puck_usb_held()) {
+		k_work_reschedule(&g_to_rf_work, K_NO_WAIT);	/* no USB to wait for */
+	} else if (g_usb_configured) {
 		k_work_reschedule(&g_to_rf_work, K_MSEC(PRO_RF_SETTLE_MS));
 	} else if (g_usb_bus_seen) {
 		k_work_reschedule(&g_to_rf_work, K_SECONDS(PRO_RF_DELAY_S));
@@ -1256,6 +1258,11 @@ static void presence_fn(struct k_work *work)
 
 	ARG_UNUSED(work);
 
+	/* A held boot attaches from held_attach_fn() */
+	if (puck_usb_held()) {
+		k_work_schedule(&g_presence_work, K_MSEC(GONE_CHECK_MS));
+		return;
+	}
 	if (g_pairing || g_wake_active || g_handover_waiting) {
 		dark_since = 0;
 	} else if (live) {
@@ -1286,6 +1293,26 @@ static void presence_fn(struct k_work *work)
 	}
 	k_work_schedule(&g_presence_work, K_MSEC(GONE_CHECK_MS));
 }
+
+/* A held Pro Controller 2 boot goes on the bus the moment the controller
+ * answers. Polled, since the RF thread cannot touch USB itself.
+ */
+#define HELD_POLL_MS 20
+
+static void held_attach_fn(struct k_work *work)
+{
+	if (!puck_usb_held()) {
+		return;
+	}
+	if (rf_link_slot_live(0)) {
+		printk("the controller answered, going on USB\n");
+		puck_usb_present(true);
+		return;
+	}
+	k_work_schedule(k_work_delayable_from_work(work), K_MSEC(HELD_POLL_MS));
+}
+
+static K_WORK_DELAYABLE_DEFINE(g_held_attach_work, held_attach_fn);
 
 void switch2_request_register(void)
 {
@@ -1896,8 +1923,13 @@ int main(void)
 	 * else brings the console up. If this fails there is no console at
 	 * all, and recovery is a physical double-tap into the bootloader.
 	 */
+	/* Not after a wake, where the unlock needs the pad at once */
+	puck_usb_hold_at_boot(!g_woke_boot);
 	puck_usb_init();
 	puck_trace_stage(TR_USB_UP);
+	if (puck_usb_held()) {
+		k_work_schedule(&g_held_attach_work, K_MSEC(HELD_POLL_MS));
+	}
 
 
 	/* Must be called before bt_enable(). The dual test's BLE side is a

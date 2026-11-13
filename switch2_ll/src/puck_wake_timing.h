@@ -60,6 +60,7 @@ void wake_timing_dump(void);
 #define BOOT_EV_USB_UNLOCK 0xE4	/* the wake test pressed B over USB */
 #define BOOT_EV_WAKE_REFUSED 0xE3	/* a wake hold while the console was awake */
 #define BOOT_EV_PRO1_REPLUG  0xE2	/* configured with no handshake, replugged */
+#define BOOT_EV_USB_HELD     0xE1	/* off the bus until the controller answers */
 #define BOOT_EV_BLE_CONN   0xF5	/* a BLE central connected */
 #define BOOT_EV_BLE_STREAM 0xF6	/* the console opened the BLE report stream */
 #define BOOT_EV_BLE_REG    0xF7	/* registration over BLE completed */

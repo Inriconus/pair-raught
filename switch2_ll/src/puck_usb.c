@@ -109,6 +109,8 @@ static bool g_is_pro2;	/* the Pro Controller 2 identity is up */
  * whether a host began enumerating at all.
  */
 static bool g_configured;	/* a host has configured the device, this bus session */
+static bool g_hold_wanted;	/* see puck_usb_hold_at_boot() */
+static bool g_held;		/* this boot has not been on the bus yet */
 
 /*
  * A Switch 2 woken with the puck as a Switch 1 Pro Controller configured it
@@ -469,6 +471,14 @@ int puck_usb_init(void)
 		switch2_usb_mask_iso();
 	}
 
+	/* A Pro Controller 2 waits for its controller. See puck_usb_hold_at_boot(). */
+	if (g_hold_wanted && type == PUCK_TYPE_PRO2 && !dual &&
+	    mode == PUCK_USB_MODE_PRO && puck_hid_bond(0)) {
+		g_held = true;
+		boot_record_event(BOOT_EV_USB_HELD);
+		return 0;
+	}
+
 	err = usbd_enable(&puck_usbd);
 	if (err) {
 		printk("usb: usbd_enable failed (%d)\n", err);
@@ -609,10 +619,25 @@ uint8_t puck_usb_mode_now(void)
  * controller turned off and on again, to the host. The class state stays
  * as it was, so it comes back as the same pad.
  */
+void puck_usb_hold_at_boot(bool hold)
+{
+	g_hold_wanted = hold;
+}
+
+bool puck_usb_held(void)
+{
+	return g_held;
+}
+
 void puck_usb_present(bool on)
 {
 	int err = on ? usbd_enable(&puck_usbd) : usbd_disable(&puck_usbd);
 
+	/* The first attach of a held boot starts the fallback the boot skipped */
+	if (on && g_held) {
+		g_held = false;
+		k_work_schedule(&pro2_probation, K_SECONDS(PRO2_PROBATION_S));
+	}
 	boot_record_event(on ? BOOT_EV_ATTACH : BOOT_EV_DETACH_DARK);
 	printk("usb: %s the bus, the controller %s -> %d\n",
 	       on ? "back on" : "off", on ? "answering" : "off", err);
