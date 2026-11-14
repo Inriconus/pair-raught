@@ -1077,7 +1077,16 @@ static void wake_work_fn(struct k_work *work)
 	switch2_gatt_set_wake_pending(true);
 	switch2_store_set_woke(true);
 
-	enter_ble_mode();
+	/* A boot only to wake starts on BLE and never hands it to RF */
+	if (g_mode == MODE_BLE) {
+		g_silent = false;
+		build_adv_data();
+		start_adv();
+		wake_timing_mark(WT_BLE_UP);
+		boot_record_event(BOOT_EV_BLE_UP);
+	} else {
+		enter_ble_mode();
+	}
 
 	/*
 	 * If the console never answers (flat battery, out of range, or
@@ -1381,7 +1390,7 @@ static void wake_boot_start(void)
 {
 	printk("wake: the boot to wake, as a Pro Controller 2\n");
 	wake_timing_start();
-	k_work_schedule(&g_wake_work, K_MSEC(300));
+	k_work_schedule(&g_wake_work, K_NO_WAIT);
 }
 
 void switch2_request_wake(int slot)
@@ -1984,7 +1993,12 @@ int main(void)
 		g_dual_known = g_have_host && switch2_store_load_key_dual(key);
 	}
 	g_pairing = g_repair_req || (puck_usb_is_dual() && !g_dual_known);
-	if (!g_repair_req && puck_usb_needs_rf()) {
+	if (wake_boot() && !g_repair_req) {
+		/* Straight to the wake, with BLE already up. RF would only be
+		 * handed back again.
+		 */
+		wake_boot_start();
+	} else if (!g_repair_req && puck_usb_needs_rf()) {
 		g_pro_boot_pending = true;
 		pro_boot_schedule();
 	}
