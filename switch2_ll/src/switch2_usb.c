@@ -1537,14 +1537,19 @@ uint32_t switch2_usb_unlock_ms(void)
 		g_cfg.unlock_settle) * UNLOCK_TICK_MS;
 }
 
-void switch2_usb_unlock_start(void)
+void switch2_usb_unlock_start_in(uint32_t delay_ms)
 {
-	uint32_t at = k_uptime_get_32() + g_cfg.unlock_delay * UNLOCK_TICK_MS;
+	uint32_t at = k_uptime_get_32() + delay_ms;
 
 	g_unlock_at = at ? at : 1;
 	boot_record_event(BOOT_EV_USB_UNLOCK);
 	printk("usb: unlock over USB, %u presses of B after %u ms\n",
-	       g_cfg.unlock_presses, g_cfg.unlock_delay * UNLOCK_TICK_MS);
+	       g_cfg.unlock_presses, delay_ms);
+}
+
+void switch2_usb_unlock_start(void)
+{
+	switch2_usb_unlock_start_in(g_cfg.unlock_delay * UNLOCK_TICK_MS);
 }
 
 bool switch2_usb_unlock_b(void)

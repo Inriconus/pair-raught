@@ -119,6 +119,11 @@ static bool g_held;		/* this boot has not been on the bus yet */
  */
 #define PRO1_HANDSHAKE_S 5
 
+/* After a wake the console skipped it every time, so less of a wait. A boot
+ * after a wake is the one boot not held.
+ */
+#define PRO1_HANDSHAKE_WOKE_S 3	/* one came 1.7 s after the configuration */
+
 static void pro1_handshake_fn(struct k_work *work)
 {
 	static bool replugged;
@@ -129,8 +134,7 @@ static void pro1_handshake_fn(struct k_work *work)
 		return;
 	}
 	replugged = true;
-	printk("usb: configured but no handshake in %d s, replugging once\n",
-	       PRO1_HANDSHAKE_S);
+	printk("usb: configured but no handshake, replugging once\n");
 	boot_record_event(BOOT_EV_PRO1_REPLUG);
 	(void)usbd_disable(&puck_usbd);
 	k_sleep(K_MSEC(200));
@@ -148,7 +152,9 @@ static void usb_msg_cb(struct usbd_context *const ctx,
 		g_configured = msg->status != 0;
 		if (g_configured && g_is_pro && !g_is_pro2) {
 			k_work_reschedule(&g_pro1_handshake_work,
-					  K_SECONDS(PRO1_HANDSHAKE_S));
+					  K_SECONDS(g_hold_wanted ?
+						    PRO1_HANDSHAKE_S :
+						    PRO1_HANDSHAKE_WOKE_S));
 		}
 	} else if (msg->type == USBD_MSG_RESET ||
 		   msg->type == USBD_MSG_VBUS_REMOVED) {
@@ -471,8 +477,8 @@ int puck_usb_init(void)
 		switch2_usb_mask_iso();
 	}
 
-	/* A Pro Controller 2 waits for its controller. See puck_usb_hold_at_boot(). */
-	if (g_hold_wanted && type == PUCK_TYPE_PRO2 && !dual &&
+	/* A Pro Controller waits for its controller. See puck_usb_hold_at_boot(). */
+	if (g_hold_wanted && type != PUCK_TYPE_PAIR && !dual &&
 	    mode == PUCK_USB_MODE_PRO && puck_hid_bond(0)) {
 		g_held = true;
 		boot_record_event(BOOT_EV_USB_HELD);
@@ -636,7 +642,10 @@ void puck_usb_present(bool on)
 	/* The first attach of a held boot starts the fallback the boot skipped */
 	if (on && g_held) {
 		g_held = false;
-		k_work_schedule(&pro2_probation, K_SECONDS(PRO2_PROBATION_S));
+		if (g_is_pro2) {
+			k_work_schedule(&pro2_probation,
+					K_SECONDS(PRO2_PROBATION_S));
+		}
 	}
 	boot_record_event(on ? BOOT_EV_ATTACH : BOOT_EV_DETACH_DARK);
 	printk("usb: %s the bus, the controller %s -> %d\n",

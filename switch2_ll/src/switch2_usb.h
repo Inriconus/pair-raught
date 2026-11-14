@@ -67,6 +67,9 @@ void switch2_usb_input_ready(void);
 void switch2_usb_unlock_start(void);
 uint32_t switch2_usb_unlock_ms(void);
 
+/* The same, after delay_ms in place of wake.delay. */
+void switch2_usb_unlock_start_in(uint32_t delay_ms);
+
 /* Whether B is down right now in that sequence, for every USB type. */
 bool switch2_usb_unlock_b(void);
 

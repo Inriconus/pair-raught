@@ -1303,7 +1303,7 @@ static void presence_fn(struct k_work *work)
 	k_work_schedule(&g_presence_work, K_MSEC(GONE_CHECK_MS));
 }
 
-/* A held Pro Controller 2 boot goes on the bus the moment the controller
+/* A held Pro Controller boot goes on the bus the moment the controller
  * answers. Polled, since the RF thread cannot touch USB itself.
  */
 #define HELD_POLL_MS 20
@@ -1867,6 +1867,7 @@ static K_WORK_DELAYABLE_DEFINE(g_quick_boot_work, quick_boot_fn);
  */
 #define WOKE_WAIT_MS	100
 #define WOKE_TRIES	200	/* 20 s, past a Switch 1 Pro replug */
+#define WOKE_PRO1_PRESS_MS 300
 
 static bool g_woke_boot;
 
@@ -1878,7 +1879,12 @@ static void woke_unlock_fn(struct k_work *work)
 	static int tries;
 
 	ARG_UNUSED(work);
-	if (switch2_usb_configured() || switch_pro_usb_streaming()) {
+	/* The Switch 1 Pro's handshake means the console reads input already */
+	if (switch_pro_usb_streaming()) {
+		switch2_usb_unlock_start_in(WOKE_PRO1_PRESS_MS);
+		return;
+	}
+	if (switch2_usb_configured()) {
 		switch2_usb_unlock_start();
 		return;
 	}
