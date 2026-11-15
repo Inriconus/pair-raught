@@ -1303,8 +1303,9 @@ static void presence_fn(struct k_work *work)
 	k_work_schedule(&g_presence_work, K_MSEC(GONE_CHECK_MS));
 }
 
-/* A held Pro Controller boot goes on the bus the moment the controller
- * answers. Polled, since the RF thread cannot touch USB itself.
+/* A held boot goes on the bus the moment the controller answers, and the
+ * Joy-Con pair's left one on air. Polled, since the RF thread cannot touch
+ * USB itself.
  */
 #define HELD_POLL_MS 20
 
@@ -1316,6 +1317,9 @@ static void held_attach_fn(struct k_work *work)
 	if (rf_link_slot_live(0)) {
 		printk("the controller answered, going on USB\n");
 		puck_usb_present(true);
+		if (puck_usb_is_dual()) {
+			enter_ble_mode();
+		}
 		return;
 	}
 	k_work_schedule(k_work_delayable_from_work(work), K_MSEC(HELD_POLL_MS));
@@ -1938,8 +1942,11 @@ int main(void)
 	 * else brings the console up. If this fails there is no console at
 	 * all, and recovery is a physical double-tap into the bootloader.
 	 */
-	/* Not after a wake, where the unlock needs the pad at once */
-	puck_usb_hold_at_boot(!g_woke_boot);
+	/* Not after a wake, where the unlock needs the pad at once, nor while
+	 * registering
+	 */
+	g_repair_req = switch2_store_take_repair();
+	puck_usb_hold_at_boot(!g_woke_boot && !g_repair_req);
 	puck_usb_init();
 	puck_trace_stage(TR_USB_UP);
 	if (puck_usb_held()) {
@@ -1987,7 +1994,6 @@ int main(void)
 	 * terminal.
 	 */
 	g_have_host = switch2_store_load_host(g_console_mac, &g_host_pro2);
-	g_repair_req = switch2_store_take_repair();
 	/*
 	 * The dual test registers its left Joy-Con once. After that its key is
 	 * in its own slot, and it advertises as the console's controller, to
@@ -2004,9 +2010,19 @@ int main(void)
 		 * handed back again.
 		 */
 		wake_boot_start();
-	} else if (!g_repair_req && puck_usb_needs_rf()) {
+	} else if (puck_usb_held() || (!g_repair_req && puck_usb_needs_rf())) {
+		/* A held Joy-Con pair too. RF alone hears the controller, BLE
+		 * comes when it answers, as after the controller was off.
+		 */
 		g_pro_boot_pending = true;
 		pro_boot_schedule();
+	}
+
+	/* The Joy-Con pair has no console to wait for, so its left Joy-Con
+	 * goes on air now rather than after the boot wait.
+	 */
+	if (puck_usb_is_dual() && !puck_usb_held()) {
+		start_adv();
 	}
 
 	k_sleep(K_SECONDS(8));
@@ -2089,12 +2105,11 @@ int main(void)
 		 * THE JOY-CON PAIR: advertise as the left Joy-Con, to be
 		 * reconnected or registered, with the Steam Controller sharing
 		 * the radio. BLE stays up while the controller does: see
-		 * presence_fn().
+		 * presence_fn(). On air since before the boot wait.
 		 */
 		printk("JOY-CON PAIR: USB is a right Joy-Con, BLE a left one, %s\n",
 		       g_dual_known ? "advertising to be reconnected"
 				    : "to register from Change Grip/Order");
-		start_adv();
 	} else if (g_repair_req) {
 		/*
 		 * Registration asked for, in either USB mode: advertise for

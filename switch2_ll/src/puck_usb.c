@@ -477,9 +477,8 @@ int puck_usb_init(void)
 		switch2_usb_mask_iso();
 	}
 
-	/* A Pro Controller waits for its controller. See puck_usb_hold_at_boot(). */
-	if (g_hold_wanted && type != PUCK_TYPE_PAIR && !dual &&
-	    mode == PUCK_USB_MODE_PRO && puck_hid_bond(0)) {
+	/* A controller type waits for its controller. See puck_usb_hold_at_boot(). */
+	if (g_hold_wanted && mode == PUCK_USB_MODE_PRO && puck_hid_bond(0)) {
 		g_held = true;
 		boot_record_event(BOOT_EV_USB_HELD);
 		return 0;

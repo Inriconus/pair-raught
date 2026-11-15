@@ -74,8 +74,8 @@ void puck_usb_present(bool on);
 /*
  * A Pro Controller boot stays off the bus until its controller answers, so a
  * console sees no pad with the controller off. Call before puck_usb_init().
- * Only a saved Pro Controller type with a controller bonded is held, not the
- * Joy-Con pair. puck_usb_present(true) attaches.
+ * Only a saved controller type with a controller bonded is held.
+ * puck_usb_present(true) attaches.
  */
 void puck_usb_hold_at_boot(bool hold);
 
