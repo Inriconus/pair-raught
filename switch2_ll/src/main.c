@@ -49,6 +49,7 @@
 #include <hal/nrf_clock.h>
 #include <hal/nrf_rtc.h>
 #include <hal/nrf_radio.h>
+#include <hal/nrf_gpio.h>
 #include <zephyr/sys/reboot.h>
 #include <zephyr/usb/usbd_msg.h>
 
@@ -1910,6 +1911,11 @@ BT_CONN_CB_DEFINE(conn_callbacks) = {
 int main(void)
 {
 	int err;
+	/* The bootloader can leave the red LED (P0.15) lit, so turn it off.
+	 * The blue one is the charge chip's and firmware cannot reach it.
+	 */
+	nrf_gpio_pin_clear(NRF_GPIO_PIN_MAP(0, 15));
+	nrf_gpio_cfg_output(NRF_GPIO_PIN_MAP(0, 15));
 	/*
 	 * Storage FIRST, before USB and before anything that prints. The
 	 * bonds live in NVS and the USB layer reports them to Steam as soon as
