@@ -23,6 +23,7 @@ BUILD_ASSERT(sizeof(struct puck_settings) == 44,
 #include "switch_pro_usb.h"
 #include "switch2_gatt.h"
 #include "puck_melody.h"
+#include "puck_wake_timing.h"
 
 struct puck_settings g_cfg;
 struct puck_colors g_col;
@@ -312,7 +313,8 @@ int puck_settings_save(void)
 	g_col.version = PUCK_COLORS_VERSION;
 	g_fw.version = PUCK_FW_VERSION;
 	if (switch2_store_save_settings(&g_cfg, sizeof(g_cfg)) ||
-	    switch2_store_save_colors(&g_col, sizeof(g_col))) {
+	    switch2_store_save_colors(&g_col, sizeof(g_col)) ||
+	    switch2_store_save_debug()) {
 		return -EIO;
 	}
 	return switch2_store_save_fw(&g_fw, sizeof(g_fw));
@@ -458,6 +460,7 @@ static const struct cfg_field CFG_FIELDS[] = {
 	{ "gyro.roll",        &g_cfg.gyro_gain[1],     1, 0, 16 },
 	{ "gyro.yaw",         &g_cfg.gyro_gain[2],     1, 0, 16 },
 	{ "pad.sticks",       &g_cfg.pad_sticks,       1, 0, 1 },
+	{ "debug.log",        &switch2_store_debug,    1, 0, 1 },
 	{ "rumble.enabled",   &g_cfg.rumble_enabled,   1, 0, 1 },
 	{ "rumble.strength",  &g_cfg.rumble_scale_pct, 1, 0, 255 },
 	{ "color.body.r",     &g_cfg.col_body[0],      1, 0, 255 },
@@ -554,6 +557,7 @@ static void cfg_restore_defaults(void)
 	puck_settings_defaults(&g_cfg);
 	puck_colors_defaults(&g_col);
 	puck_fw_defaults(&g_fw);
+	switch2_store_debug = 0;
 
 	printk("%s\n", CFG_BEGIN);
 	if (puck_settings_save()) {
@@ -912,6 +916,11 @@ void puck_settings_command(char *line)
 		cfg_chime(line + 6);
 	} else if (!strcmp(line, "fields")) {
 		cfg_emit_fields();
+	} else if (!strcmp(line, "log")) {
+		/* The 'l' dump, for the config page's Debug section */
+		printk("%s\n", CFG_BEGIN);
+		wake_timing_dump();
+		printk("%s\n", CFG_END);
 	} else if (!strncmp(line, "set ", 4)) {
 		cfg_set(line + 4);
 	} else if (!strcmp(line, "status")) {

@@ -528,6 +528,9 @@ void wake_timing_dump(void)
 {
 	struct wake_record r;
 
+	if (!switch2_store_debug) {
+		printk("\ndebug logging is off, so nothing new is being saved\n");
+	}
 	wake_check_dump();
 
 	if (!switch2_store_load_wake_timing(&r, sizeof(r)) ||

@@ -287,8 +287,9 @@ int puck_usb_init(void)
 	 * That is the console trip, and it is a power cycle away from being
 	 * readable.
 	 */
-	if (!switch2_store_load_last_mode(&g_prev_mode)) {
-		g_prev_mode = 0xFF;	/* no record */
+	if (!switch2_store_debug ||
+	    !switch2_store_load_last_mode(&g_prev_mode)) {
+		g_prev_mode = 0xFF;	/* no record, or debug.log off */
 	}
 	switch2_store_save_last_mode(mode);
 

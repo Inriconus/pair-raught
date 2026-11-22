@@ -45,6 +45,30 @@
 static struct nvs_fs fs;
 static bool g_mounted;
 
+/* debug.log. Off, the debug records never touch flash. */
+#define NVS_ID_DEBUG 52
+
+uint8_t switch2_store_debug;
+
+uint8_t switch2_store_load_debug(void)
+{
+	uint8_t v;
+
+	if (!g_mounted || nvs_read(&fs, NVS_ID_DEBUG, &v, 1) != 1) {
+		return 0;
+	}
+	return v ? 1 : 0;
+}
+
+int switch2_store_save_debug(void)
+{
+	if (!g_mounted) {
+		return -EIO;
+	}
+	return nvs_write(&fs, NVS_ID_DEBUG, &switch2_store_debug, 1) < 0 ?
+	       -EIO : 0;
+}
+
 int switch2_store_init(void)
 {
 	struct flash_pages_info info;
@@ -101,6 +125,7 @@ int switch2_store_init(void)
 	}
 
 	g_mounted = true;
+	switch2_store_debug = switch2_store_load_debug();
 	printk("store: NVS mounted (sector %u x %u at 0x%lx)\n",
 	       (unsigned)fs.sector_size, (unsigned)fs.sector_count,
 	       (unsigned long)fs.offset);
@@ -499,7 +524,7 @@ void switch2_store_set_woke(bool on)
 
 void switch2_store_save_wake_check(const void *rec, size_t len)
 {
-	if (g_mounted) {
+	if (g_mounted && switch2_store_debug) {
 		(void)nvs_write(&fs, NVS_ID_WAKE_CHECK, rec, len);
 	}
 }
@@ -571,6 +596,9 @@ int switch2_store_save_rumble(uint8_t flags)
 	if (!g_mounted) {
 		return -EIO;
 	}
+	if (!switch2_store_debug) {
+		return 0;	/* debug.log off */
+	}
 	return nvs_write(&fs, NVS_ID_RUMBLE, &flags, 1) < 0 ? -EIO : 0;
 }
 
@@ -600,6 +628,9 @@ int switch2_store_save_last_mode(uint8_t mode)
 	if (!g_mounted) {
 		return -EIO;
 	}
+	if (!switch2_store_debug) {
+		return 0;	/* debug.log off */
+	}
 	return nvs_write(&fs, NVS_ID_LAST_MODE, &mode, 1) < 0 ? -EIO : 0;
 }
 
@@ -620,6 +651,9 @@ int switch2_store_save_mouse_ev(uint8_t flags)
 {
 	if (!g_mounted) {
 		return -EIO;
+	}
+	if (!switch2_store_debug) {
+		return 0;	/* debug.log off */
 	}
 	return nvs_write(&fs, NVS_ID_MOUSE_EV, &flags, 1) < 0 ? -EIO : 0;
 }
@@ -730,9 +764,8 @@ int switch2_store_save_chime(int id, const void *chime, size_t len)
 }
 
 /*
- * The Pro Controller 2 configuration interface's record. Written only while
- * its first few slots fill, so a console that keeps talking does not wear the
- * partition out.
+ * The Pro Controller 2 configuration interface's record. Every bulk command
+ * rewrites it, a page erase in play now and then, so only with debug.log on.
  */
 #define NVS_ID_NS2 32
 #define NVS_ID_NS2_PREV 33
@@ -741,6 +774,9 @@ int switch2_store_save_ns2(const void *seen, size_t len)
 {
 	if (!g_mounted) {
 		return -EIO;
+	}
+	if (!switch2_store_debug) {
+		return 0;	/* debug.log off */
 	}
 	return nvs_write(&fs, NVS_ID_NS2, seen, len) < 0 ? -EIO : 0;
 }
@@ -760,6 +796,9 @@ int switch2_store_save_ns2_prev(const void *seen, size_t len)
 {
 	if (!g_mounted) {
 		return -EIO;
+	}
+	if (!switch2_store_debug) {
+		return 0;	/* debug.log off */
 	}
 	return nvs_write(&fs, NVS_ID_NS2_PREV, seen, len) < 0 ? -EIO : 0;
 }
@@ -815,6 +854,9 @@ int switch2_store_save_wake_timing(const void *rec, size_t len)
 	if (!g_mounted) {
 		return -EIO;
 	}
+	if (!switch2_store_debug) {
+		return 0;	/* debug.log off */
+	}
 	return nvs_write(&fs, NVS_ID_WAKE_TIMING, rec, len) < 0 ? -EIO : 0;
 }
 
@@ -856,6 +898,9 @@ int switch2_store_save_boot_records(const void *rec, size_t len)
 {
 	if (!g_mounted) {
 		return -EIO;
+	}
+	if (!switch2_store_debug) {
+		return 0;	/* debug.log off */
 	}
 	return nvs_write(&fs, NVS_ID_BOOT_RECORDS, rec, len) < 0 ? -EIO : 0;
 }

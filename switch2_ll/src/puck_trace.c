@@ -125,7 +125,13 @@ void puck_trace_stage(uint8_t stage)
 	 * running puck writes nothing. The stage written is the high-water one,
 	 * not the stage just offered: TR_RF_UP can be lower than what is
 	 * already recorded, and it must not walk the record backwards.
+	 *
+	 * Only with debug.log on. The last stage lands as the controller first
+	 * answers, which is the start of play. A fault is still saved at boot.
 	 */
+	if (!switch2_store_debug) {
+		return;
+	}
 	switch2_store_save_trace(g_persisted | TRACE_FORMAT_BIT |
 				 (g_ram.rf_up ? TRACE_RF_UP_BIT : 0),
 				 g_ram.fault);
@@ -167,6 +173,13 @@ void puck_trace_boot_report(void)
 	}
 	g_prev_fault = f;
 
+	/* With debug.log off the stages are not saved, so a record without a
+	 * fault is some older boot's.
+	 */
+	if (!switch2_store_debug && !f) {
+		g_prev_valid = false;
+	}
+
 	/*
 	 * A fault noted in retained RAM belongs to the boot that just died, and
 	 * is better evidence than the stored stage: persist it, and let it be
@@ -185,6 +198,11 @@ void puck_trace_boot_report(void)
 		switch2_store_save_trace(g_ram.stage | TRACE_FORMAT_BIT |
 					 (g_ram.rf_up ? TRACE_RF_UP_BIT : 0),
 					 g_ram.fault);
+	} else if (!switch2_store_debug && f) {
+		/* An older fault, reported this once. With debug.log off no
+		 * stage would ever overwrite it.
+		 */
+		switch2_store_save_trace(TRACE_FORMAT_BIT, 0);
 	}
 
 	/*

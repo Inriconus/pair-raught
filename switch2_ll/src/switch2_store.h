@@ -245,6 +245,16 @@ bool switch2_store_load_ns2_cal(void *cal, size_t len);
 int switch2_store_save_wake_timing(const void *rec, size_t len);
 bool switch2_store_load_wake_timing(void *rec, size_t len);
 
+/*
+ * debug.log, read at mount. With it 0 the debug records (boot records, wake
+ * timing, wake check, rumble and mouse flags, the Pro Controller 2 record,
+ * the boot breadcrumb and the last USB mode) are never written, so play
+ * never waits on flash.
+ */
+extern uint8_t switch2_store_debug;
+uint8_t switch2_store_load_debug(void);
+int switch2_store_save_debug(void);
+
 /* The last three boots' USB and radio events (see puck_wake_timing.h). */
 int switch2_store_save_boot_records(const void *rec, size_t len);
 bool switch2_store_load_boot_records(void *rec, size_t len);

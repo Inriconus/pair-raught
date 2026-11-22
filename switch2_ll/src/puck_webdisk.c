@@ -34,7 +34,7 @@
 #include "raught_html.h"	/* generated: RAUGHT_HTML[], RAUGHT_HTML_LEN */
 
 #define SECTOR_SIZE	512
-#define TOTAL_SECTORS	256			/* a 128 KB volume */
+#define TOTAL_SECTORS	320	/* 160 KB, still within one FAT sector */
 #define RESERVED_SECS	1
 #define FAT_SECS	1
 #define ROOT_SECS	1			/* 16 entries */
@@ -48,6 +48,8 @@
 BUILD_ASSERT(FILE_CLUSTERS <= DATA_CLUSTERS,
 	     "raught.html no longer fits the volume: raise TOTAL_SECTORS");
 BUILD_ASSERT(DATA_CLUSTERS < 4085, "too many clusters to still be FAT12");
+BUILD_ASSERT((DATA_CLUSTERS + 2) * 3 / 2 + 1 < SECTOR_SIZE * FAT_SECS,
+	     "the FAT outgrew its sector: raise FAT_SECS");
 
 static void put16(uint8_t *p, uint16_t v)
 {

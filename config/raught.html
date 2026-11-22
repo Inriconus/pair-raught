@@ -95,6 +95,10 @@
   .actions { display:flex; gap:.6rem; flex-wrap:wrap; margin-top:1rem;
              padding-top:.9rem; border-top:1px solid var(--line); }
 
+  .log { margin:1rem 0 0; padding:.7rem .8rem; max-height:28rem; overflow:auto;
+         background:var(--bg); border:1px solid var(--line); border-radius:.35rem;
+         font:.8rem/1.4 ui-monospace, Consolas, monospace; white-space:pre; }
+
   .empty { color:var(--dim); text-align:center; padding:3rem 1rem; }
   .hide { display:none; }
   footer { color:var(--dim); font-size:.85rem; margin-top:1.5rem; }
@@ -197,6 +201,7 @@
       <button type="button" role="tab" data-tab="chimes">Chimes</button>
       <button type="button" role="tab" data-tab="controls">Controls</button>
       <button type="button" role="tab" data-tab="colors">Colors</button>
+      <button type="button" role="tab" data-tab="debug">Debug</button>
     </nav>
     <section data-tab="puck">
       <h2>This puck</h2>
@@ -628,6 +633,22 @@
       </div>
     </section>
 
+    <section data-tab="debug">
+      <h2>Debug log</h2>
+      <p class="why">Off by default. When it's on, the puck saves what it saw over the last three
+        boots, and saving can briefly pause the controller. Turn it on to chase a problem, play
+        until it happens, then bring the puck back here and load the log.</p>
+      <div class="row">
+        <label>Debug logging</label>
+        <div class="ctl"><input type="checkbox" data-key="debug.log"></div>
+      </div>
+      <div class="actions">
+        <button type="button" id="log-load">Load log</button>
+        <button type="button" id="log-copy" disabled>Copy log</button>
+      </div>
+      <pre id="log" class="log hide"></pre>
+    </section>
+
     <footer id="fw"></footer>
   </div>
 </main>
@@ -711,7 +732,8 @@
       const w = waiters.shift();
       if (w) { w(parse(body)); }
     }
-    if (buf.length > 8192) { buf = buf.slice(-2048); }
+    /* Roomy enough for the debug log, the longest reply */
+    if (buf.length > 65536) { buf = buf.slice(-16384); }
   }
 
   /*
@@ -719,7 +741,7 @@
    * those go into a list instead of overwriting each other.
    */
   function parse(body) {
-    const out = { field: [], target: [], note: [] };
+    const out = { field: [], target: [], note: [], raw: body };
     for (const line of body.split(/\r?\n/)) {
       const m = line.match(/^\s*([a-z][\w.]*)=(.*)$/i);
       if (!m) { continue; }
@@ -2318,6 +2340,25 @@
   });
 
   $('#connect').onclick = () => { port ? disconnect() : connect(); };
+
+  /* The debug log is the console's 'l' dump, shown as the puck printed it. */
+  $('#log-load').onclick = async () => {
+    if (!writer) { return; }
+    try {
+      const r = await send('log', 8000);
+      const text = r.raw.split(/\r?\n/).filter(l => l.trim()).join('\n');
+      $('#log').textContent = text || 'The puck sent an empty log.';
+      $('#log').classList.remove('hide');
+      $('#log-copy').disabled = !text;
+    } catch (e) {
+      setStatus(String(e.message || e), 'bad');
+    }
+  };
+  $('#log-copy').onclick = () => {
+    navigator.clipboard.writeText($('#log').textContent)
+      .then(() => setStatus('Log copied', 'ok'))
+      .catch(() => setStatus('Could not copy the log', 'bad'));
+  };
 
   /* describe() too if it failed on connect: the sliders and pickers were
      never built, and the values alone have nothing to go in. */
