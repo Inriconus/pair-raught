@@ -403,6 +403,7 @@ static const struct {
 	{ "down",    1u << 16 },
 	{ "left",    1u << 19 },
 	{ "right",   1u << 18 },
+	{ "c",       1u << 24 },	/* JC_BTN_C, Switch 2 types only */
 };
 
 #define PAD_TARGET_MAX (ARRAY_SIZE(PAD_TARGETS) - 1)

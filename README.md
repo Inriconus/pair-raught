@@ -66,6 +66,8 @@ dongle.
 the puck leaves USB, so the console frees its player slot, and comes back when the controller does.
 Steam + Y, held a quarter of a second, turns the controller off.
 
+**C from the controller.** Steam + View presses C, on a Pro Controller 2 or a Joy-Con pair.
+
 **Configures itself.** In dongle mode the puck appears as a small read-only USB drive holding a config
 page. Open it in Chrome, Edge or Firefox and it talks back to the puck over WebSerial. Nothing to install, and no
 copy of the page that can disagree with the firmware behind it.

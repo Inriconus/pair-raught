@@ -40,6 +40,8 @@
 #define JC_BTN_LEFT    (1u << 19)
 #define JC_BTN_L       (1u << 22)
 #define JC_BTN_ZL      (1u << 23)
+/* Past the Switch 1 report's three bytes, so only Switch 2 types send it */
+#define JC_BTN_C       (1u << 24)
 
 /* Map decoded Steam Controller input to the Pro Controller's button word. */
 uint32_t switch_pro_buttons(const struct puck_input *in);

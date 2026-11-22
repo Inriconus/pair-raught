@@ -23,11 +23,11 @@
  *   released before HOME_HOLD_MS    a HOME tap, HOME_TAP_MS long
  *   still held at HOME_HOLD_MS      HOME held until Steam is released, which
  *                                   is what opens quick settings
- *   Y down before either of those   nothing until Steam is released
+ *   Y or View down before those     nothing until Steam is released
  *   controller not connected        nothing, and any HOME is let go
  *
- * Only Y cancels, because Steam + Y is the only chord on this button. Steam
- * with any other button still sends HOME.
+ * Only Y and View cancel, for power-off and C. Steam with any other button
+ * still sends HOME.
  */
 #define HOME_HOLD_MS 500u
 #define HOME_TAP_MS  100u
@@ -37,7 +37,7 @@ enum home_state {
 	HOME_PENDING,	/* Steam down, not yet a tap or a hold */
 	HOME_TAP,	/* released in time: HOME for HOME_TAP_MS */
 	HOME_HELD,	/* past HOME_HOLD_MS: HOME until Steam is up */
-	HOME_CHORD,	/* Y joined in: nothing until Steam is up */
+	HOME_CHORD,	/* Y or View joined in: nothing until Steam is up */
 };
 
 static enum home_state g_home;
@@ -46,19 +46,19 @@ static uint32_t g_home_ms;
 void switch_pro_home_update(const struct puck_input *in)
 {
 	uint32_t now = k_uptime_get_32();
-	bool steam, y;
+	bool steam, chord;
 
 	if (!in) {
 		g_home = HOME_IDLE;
 		return;
 	}
 	steam = (in->buttons & TB_STEAM) != 0;
-	y = (in->buttons & TB_Y) != 0;
+	chord = (in->buttons & (TB_Y | TB_MENU)) != 0;
 
 	switch (g_home) {
 	case HOME_IDLE:
 		if (steam) {
-			g_home = y ? HOME_CHORD : HOME_PENDING;
+			g_home = chord ? HOME_CHORD : HOME_PENDING;
 			g_home_ms = now;
 		}
 		break;
@@ -66,7 +66,7 @@ void switch_pro_home_update(const struct puck_input *in)
 		if (!steam) {
 			g_home = HOME_TAP;
 			g_home_ms = now;
-		} else if (y) {
+		} else if (chord) {
 			g_home = HOME_CHORD;
 		} else if (now - g_home_ms >= HOME_HOLD_MS) {
 			g_home = HOME_HELD;
@@ -102,7 +102,8 @@ static uint32_t pro_buttons(const struct puck_input *in, bool *gl, bool *gr)
 	 *   Steam + Y          power the controller off     Y guarded below;
 	 *                                                   HOME waits for the
 	 *                                                   release, see above
-	 *   QAM held           wake a console               deliberately not,
+	 *   Steam + View       C, sent to the console       View guarded below
+	 *   QAM held          wake a console               deliberately not,
 	 *                                                   see the note at the
 	 *                                                   paddle mappings
 	 *
@@ -131,6 +132,14 @@ static uint32_t pro_buttons(const struct puck_input *in, bool *gl, bool *gr)
 		 * that starts before the hold threshold.
 		 */
 		b &= ~(uint32_t)TB_Y;
+	}
+
+	/* Steam + View is C, so View is not also Minus. TB_MENU is the
+	 * button labeled View, the left one.
+	 */
+	if ((b & (TB_STEAM | TB_MENU)) == (TB_STEAM | TB_MENU)) {
+		b &= ~(uint32_t)TB_MENU;
+		jc |= JC_BTN_C;
 	}
 
 	/*

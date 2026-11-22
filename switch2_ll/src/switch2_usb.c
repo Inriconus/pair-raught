@@ -1241,13 +1241,14 @@ static void ns2_live_input(uint8_t *report)
 
 	/* GL and GR are the Steam Controller's L4 and R4, the upper pair of
 	 * back paddles, which sit where a Pro Controller 2's grip buttons do.
-	 * C has nothing to map from yet.
+	 * C comes from whichever extra button is mapped to it.
 	 */
 	report[5] = (uint8_t)(
 		((jc & JC_BTN_HOME) ? 0x01 : 0) |
 		((jc & JC_BTN_CAPTURE) ? 0x02 : 0) |
 		(gr ? 0x04 : 0) |
-		(gl ? 0x08 : 0));
+		(gl ? 0x08 : 0) |
+		((jc & JC_BTN_C) ? 0x10 : 0));
 
 	report[6] = (uint8_t)(lx & 0xFF);
 	report[7] = (uint8_t)(((ly & 0x0F) << 4) | ((lx >> 8) & 0x0F));
@@ -1461,7 +1462,8 @@ static void jc_build_report(uint8_t *report, bool pose)
 			((jc & JC_BTN_ZR) ? 0x20 : 0) |
 			((jc & JC_BTN_PLUS) ? 0x40 : 0) |
 			((jc & JC_BTN_RSTICK) ? 0x80 : 0));
-		report[4] = (uint8_t)((jc & JC_BTN_HOME) ? 0x01 : 0);
+		report[4] = (uint8_t)(((jc & JC_BTN_HOME) ? 0x01 : 0) |
+				      ((jc & JC_BTN_C) ? 0x10 : 0));
 		/* Alone, the right Joy-Con borrows LB, LT and Capture for SL,
 		 * SR and C. In the dual test's pair they are the left one's.
 		 */
