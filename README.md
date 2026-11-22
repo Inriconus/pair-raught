@@ -67,7 +67,7 @@ the puck leaves USB, so the console frees its player slot, and comes back when t
 Steam + Y, held a quarter of a second, turns the controller off.
 
 **Configures itself.** In dongle mode the puck appears as a small read-only USB drive holding a config
-page. Open it in Chrome or Edge and it talks back to the puck over WebSerial. Nothing to install, and no
+page. Open it in Chrome, Edge or Firefox and it talks back to the puck over WebSerial. Nothing to install, and no
 copy of the page that can disagree with the firmware behind it.
 
 **Motion, rumble, and a trackpad mouse.** The IMU reaches the console and its calibration survives a power
@@ -89,8 +89,7 @@ board never appears as a drive or a serial port on any port you try, suspect the
 **A Steam Controller (2026)**, and **Steam on a PC** to pair it to the puck. Pairing happens over USB with both
 plugged into the same machine; there is no over-the-air pairing.
 
-**Chrome or Edge** for the config page. It uses WebSerial, which Firefox and Safari lack. Firefox can
-use it through an add-on.
+**Chrome, Edge or Firefox 151 or later** for the config page. It uses WebSerial, which Safari lacks.
 
 **A Switch 2**, for the half of this that talks to a console.
 
@@ -290,7 +289,7 @@ pairing mode, then open Change Grip/Order. The console has to be in Bluetooth ra
 <details>
 <summary><b>Configuring</b></summary>
 
-Open `RAUGHT.HTM` from the puck's own drive in Chrome or Edge. It talks back over WebSerial, so nothing
+Open `RAUGHT.HTM` from the puck's own drive in Chrome, Edge or Firefox 151 or later. It talks back over WebSerial, so nothing
 needs installing, and the page can never be out of step with the firmware serving it.
 
 The drive is only present in dongle mode. In Pro Controller mode the puck does not offer one, because a

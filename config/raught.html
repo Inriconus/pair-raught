@@ -191,7 +191,7 @@
 
   <div id="empty" class="empty">
     Click <strong>Connect</strong> and choose the puck's serial port.<br>
-    Needs Chrome or Edge: Firefox and Safari cannot talk to serial devices.
+    Needs Chrome, Edge or Firefox 151 or later. Safari cannot talk to serial devices.
   </div>
 
   <div id="panel" class="hide">
@@ -2374,7 +2374,7 @@
 
   if (!('serial' in navigator)) {
     $('#empty').innerHTML =
-      'This browser cannot talk to serial devices.<br>Use Chrome or Edge.';
+      'This browser cannot talk to serial devices.<br>Use Chrome, Edge or Firefox 151 or later.';
     $('#connect').disabled = true;
   } else {
     /* The puck unplugged or rebooted: back to Connect, ready for the next. */
