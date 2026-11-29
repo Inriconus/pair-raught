@@ -1305,25 +1305,30 @@ static void ns2_put_bits(uint8_t *m, unsigned lsb, unsigned width,
 struct ns2_imu {
 	uint32_t last_ms;
 	uint32_t gyro[3];
+	int32_t rem[3];		/* what the division left, carried */
+	uint32_t seq;		/* puck_input_imu_since() position */
+	uint32_t last_ts;	/* the controller's clock at the last sample, 0 none */
 };
 
 /* Started where the real controller's totals start. */
 static struct ns2_imu g_imu_usb = { .gyro = { 1u << 24, 1u << 24, 1u << 23 } };
+
+/* The controller's sample period, in its clock's us */
+#define NS2_SAMPLE_US	10300u
+#define NS2_SPAN_MAX_US	200000u
 
 /* mouse_pose: lying on the rail side and still, the Joy-Con's mouse mode. */
 static void ns2_motion(uint8_t *m, bool mouse_pose, struct ns2_imu *st)
 {
 	uint32_t *gyro = st->gyro;
 	struct puck_input in;
+	struct puck_imu s[PUCK_IMU_HIST];
 	uint32_t now = k_uptime_get_32();
 	uint32_t dt = st->last_ms ? now - st->last_ms : NS2_IN_PERIOD_MS;
 	int32_t a[3] = { 0, 0, 4096 };	/* flat and still when nothing is paired */
-	int32_t g[3] = { 0, 0, 0 };
+	int n = puck_input_imu_since(0, &st->seq, s, PUCK_IMU_HIST);
 
-	/* The totals take every millisecond that passed; only the count field
-	 * is three bits wide, so it saturates on a late report and the totals
-	 * must not.
-	 */
+	/* The count field is three bits */
 	st->last_ms = now;
 	dt = CLAMP(dt, 1u, 50u);
 
@@ -1332,6 +1337,9 @@ static void ns2_motion(uint8_t *m, bool mouse_pose, struct ns2_imu *st)
 	if (mouse_pose) {
 		a[0] = 4096;
 		a[2] = 0;
+		if (n) {
+			st->last_ts = s[n - 1].ts;	/* none of it counts */
+		}
 	} else if (rf_link_slot_live(0) && puck_input_get(0, &in)) {
 		/* In the Joy-Con pair both halves move with the controller, as
 		 * a pair in a grip does. Games aim with the right one.
@@ -1340,18 +1348,36 @@ static void ns2_motion(uint8_t *m, bool mouse_pose, struct ns2_imu *st)
 		 */
 		int32_t ax1 = in.ay / 4, ay1 = -(int32_t)in.ax / 4;
 		int32_t az1 = in.az / 4;
-		int32_t gx1 = in.gy, gy1 = -(int32_t)in.gx, gz1 = in.gz;
 
 		a[0] = -ay1;
 		a[1] = ax1;
 		a[2] = az1;
-		g[0] = -gy1 * g_cfg.gyro_gain[0];
-		g[1] = gx1 * g_cfg.gyro_gain[1];
-		g[2] = gz1 * g_cfg.gyro_gain[2];
-	}
 
-	for (unsigned k = 0; k < 3; k++) {
-		gyro[k] += (uint32_t)(g[k] * (int32_t)dt);
+		/* Each sample covers the time since the last one, so a lost
+		 * sample is made up by the next. Gain 10 is 1.25, the console
+		 * against the Steam Controller.
+		 */
+		for (int i = 0; i < n; i++) {
+			uint32_t span = s[i].ts - st->last_ts;
+			const int32_t g[3] = {
+				s[i].gx * g_cfg.gyro_gain[0],
+				s[i].gy * g_cfg.gyro_gain[1],
+				s[i].gz * g_cfg.gyro_gain[2],
+			};
+
+			if (!st->last_ts || span == 0 || span > NS2_SPAN_MAX_US) {
+				span = NS2_SAMPLE_US;
+			}
+			st->last_ts = s[i].ts ? s[i].ts : 1;
+			for (unsigned k = 0; k < 3; k++) {
+				int64_t t = (int64_t)g[k] * span + st->rem[k];
+
+				gyro[k] += (uint32_t)(int32_t)(t / 8000);
+				st->rem[k] = (int32_t)(t % 8000);
+			}
+		}
+	} else {
+		st->last_ts = 0;
 	}
 
 	ns2_put_bits(m, 0, 12, now);

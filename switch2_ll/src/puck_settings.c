@@ -24,6 +24,7 @@ BUILD_ASSERT(sizeof(struct puck_settings) == 44,
 #include "switch2_gatt.h"
 #include "puck_melody.h"
 #include "puck_wake_timing.h"
+#include "puck_input.h"
 
 struct puck_settings g_cfg;
 struct puck_colors g_col;
@@ -137,10 +138,10 @@ void puck_settings_defaults(struct puck_settings *s)
 	/* The channel the puck has always used. */
 	s->rf_channel = 18;
 
-	/* Gyro over USB. Yaw at 1 barely turned the view. */
-	s->gyro_gain[0] = 1;
-	s->gyro_gain[1] = 1;
-	s->gyro_gain[2] = 4;
+	/* Gyro over USB, in tenths. Yaw at the old 4 felt a little fast. */
+	s->gyro_gain[0] = 10;
+	s->gyro_gain[1] = 10;
+	s->gyro_gain[2] = 27;
 
 	/* Mouse. Lower divisor is faster; friction is the coast after release
 	 * only, since the cursor tracks one-to-one while a finger is down.
@@ -303,6 +304,20 @@ void puck_settings_init(void)
 	if (stored.version < 17) {
 		g_cfg.pad_sticks = 0;
 	}
+	if (stored.version >= 16 && stored.version < 18) {
+		/* Gains moved to tenths, so 8 times the old number */
+		static const uint8_t old_def[3] = { 1, 1, 4 };
+		struct puck_settings d;
+
+		puck_settings_defaults(&d);
+		if (!memcmp(g_cfg.gyro_gain, old_def, sizeof(old_def))) {
+			memcpy(g_cfg.gyro_gain, d.gyro_gain, sizeof(g_cfg.gyro_gain));
+		} else {
+			for (int k = 0; k < 3; k++) {
+				g_cfg.gyro_gain[k] = MIN(g_cfg.gyro_gain[k] * 8, 100);
+			}
+		}
+	}
 	g_cfg.version = PUCK_SETTINGS_VERSION;
 	printk("cfg: settings loaded (version %u)\n", stored.version);
 }
@@ -457,9 +472,9 @@ static const struct cfg_field CFG_FIELDS[] = {
 	{ "mouse.speed",      &g_cfg.mouse_div,        1, 1, 255 },
 	{ "mouse.glide",      &g_cfg.mouse_fric,       1, 0, 99 },
 	{ "rf.channel",       &g_cfg.rf_channel,       1, 2, 80 },
-	{ "gyro.pitch",       &g_cfg.gyro_gain[0],     1, 0, 16 },
-	{ "gyro.roll",        &g_cfg.gyro_gain[1],     1, 0, 16 },
-	{ "gyro.yaw",         &g_cfg.gyro_gain[2],     1, 0, 16 },
+	{ "gyro.pitch",       &g_cfg.gyro_gain[0],     1, 0, 100 },
+	{ "gyro.roll",        &g_cfg.gyro_gain[1],     1, 0, 100 },
+	{ "gyro.yaw",         &g_cfg.gyro_gain[2],     1, 0, 100 },
 	{ "pad.sticks",       &g_cfg.pad_sticks,       1, 0, 1 },
 	{ "debug.log",        &switch2_store_debug,    1, 0, 1 },
 	{ "rumble.enabled",   &g_cfg.rumble_enabled,   1, 0, 1 },
@@ -921,6 +936,12 @@ void puck_settings_command(char *line)
 		/* The 'l' dump, for the config page's Debug section */
 		printk("%s\n", CFG_BEGIN);
 		wake_timing_dump();
+		puck_input_meter_log();
+		printk("%s\n", CFG_END);
+	} else if (!strcmp(line, "imu")) {
+		/* The gyro meter, for the config page's Debug section */
+		printk("%s\n", CFG_BEGIN);
+		puck_input_meter_dump();
 		printk("%s\n", CFG_END);
 	} else if (!strncmp(line, "set ", 4)) {
 		cfg_set(line + 4);

@@ -1293,6 +1293,7 @@ static void presence_fn(struct k_work *work)
 		} else if (now - dark_since >= GONE_DARK_MS) {
 			gone = true;
 			printk("the controller is off\n");
+			puck_input_meter_save(g_cfg.usb_type);
 			if (presence_usb()) {
 				puck_usb_present(false);
 			}

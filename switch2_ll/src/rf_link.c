@@ -646,6 +646,11 @@ static void type_chord(int slot, uint8_t type)
 	       dongle ? "VALVE DONGLE (Steam, until next power-up)"
 		      : puck_settings_type_name(type));
 
+	/* Save the meter before usb_type changes */
+	if (puck_usb_is_pro()) {
+		puck_input_meter_save(g_cfg.usb_type);
+	}
+
 	if (!dongle) {
 		g_cfg.usb_type = type;
 		if (puck_settings_save()) {

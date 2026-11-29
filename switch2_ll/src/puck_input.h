@@ -87,12 +87,24 @@ bool puck_input_update(int slot, const uint8_t *rep, int len);
 struct puck_imu {
 	int16_t ax, ay, az;
 	int16_t gx, gy, gz;
+	uint32_t ts;	/* the controller's clock, about 1 us a count */
 };
 
 #define PUCK_IMU_HIST 8
 
 /* The newest `n` distinct motion samples, newest first. Returns how many. */
 int puck_input_imu_recent(int slot, struct puck_imu *out, int n);
+
+/* New samples since `*seq`, oldest first, at most `max` */
+int puck_input_imu_since(int slot, uint32_t *seq, struct puck_imu *out,
+			 int max);
+
+/* The page meter, printed and reset */
+void puck_input_meter_dump(void);
+
+/* The session meter, saved and printed for the log */
+void puck_input_meter_save(uint8_t type);
+void puck_input_meter_log(void);
 
 /* Read a slot's current state. Returns false if nothing has been decoded. */
 bool puck_input_get(int slot, struct puck_input *out);

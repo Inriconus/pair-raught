@@ -764,8 +764,8 @@ int switch2_store_save_chime(int id, const void *chime, size_t len)
 }
 
 /*
- * The Pro Controller 2 configuration interface's record. Every bulk command
- * rewrites it, a page erase in play now and then, so only with debug.log on.
+ * The Pro Controller 2 configuration interface's record. Debug only, since
+ * every console command rewrites it.
  */
 #define NVS_ID_NS2 32
 #define NVS_ID_NS2_PREV 33
@@ -911,4 +911,20 @@ bool switch2_store_load_boot_records(void *rec, size_t len)
 		return false;
 	}
 	return nvs_read(&fs, NVS_ID_BOOT_RECORDS, rec, len) == (ssize_t)len;
+}
+
+/* The gyro meter's last session */
+#define NVS_ID_METER 53
+
+int switch2_store_save_meter(const void *rec, size_t len)
+{
+	if (!g_mounted) {
+		return -EIO;
+	}
+	return nvs_write(&fs, NVS_ID_METER, rec, len) < 0 ? -EIO : 0;
+}
+
+bool switch2_store_load_meter(void *rec, size_t len)
+{
+	return g_mounted && nvs_read(&fs, NVS_ID_METER, rec, len) == (ssize_t)len;
 }

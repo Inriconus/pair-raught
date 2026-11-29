@@ -595,16 +595,16 @@
         Pro Controller 2 or the Joy-Con pair. 0 turns that axis off. Applies right
         away.</p>
       <div class="row">
-        <label>Up and down<div class="hint">Pitch, 1 by default</div></label>
-        <div class="ctl" data-slider="gyro.pitch"></div>
+        <label>Up and down<div class="hint">Pitch, 1.0 by default</div></label>
+        <div class="ctl" data-slider="gyro.pitch" data-scale="0.1"></div>
       </div>
       <div class="row">
-        <label>Left and right<div class="hint">Yaw, 4 by default</div></label>
-        <div class="ctl" data-slider="gyro.yaw"></div>
+        <label>Left and right<div class="hint">Yaw, 2.7 by default</div></label>
+        <div class="ctl" data-slider="gyro.yaw" data-scale="0.1"></div>
       </div>
       <div class="row">
-        <label>Tilt<div class="hint">Roll, 1 by default</div></label>
-        <div class="ctl" data-slider="gyro.roll"></div>
+        <label>Tilt<div class="hint">Roll, 1.0 by default</div></label>
+        <div class="ctl" data-slider="gyro.roll" data-scale="0.1"></div>
       </div>
     </section>
 
@@ -648,6 +648,18 @@
         <button type="button" id="log-copy" disabled>Copy log</button>
       </div>
       <pre id="log" class="log hide"></pre>
+
+      <h2>Gyro meter</h2>
+      <p class="why">What the controller's motion looks like when it reaches the puck. Press
+        Start, swing the controller as fast as you would in a game for a few seconds, then
+        press Stop and copy the result. To measure a controller type, play for at least 10
+        seconds, then turn the controller off or chord to another type, and load the log
+        here. That is saved even with debug logging off, but never during play.</p>
+      <div class="actions">
+        <button type="button" id="imu-run">Start</button>
+        <button type="button" id="imu-copy" disabled>Copy result</button>
+      </div>
+      <pre id="imu" class="log hide"></pre>
     </section>
 
     <footer id="fw"></footer>
@@ -817,11 +829,12 @@
       if (box.dataset.built) { continue; }
       const key = box.dataset.slider;
       const lim = limits[key] || { min: 0, max: 255 };
-      /* A scaled slider shows ms while the puck counts 30 ms reports. */
+      /* A scaled slider shows ms while the puck counts 30 ms reports, or
+         a gain in tenths while the puck stores whole numbers. */
       const scale = +box.dataset.scale || 1;
-      const min = lim.min * scale, max = lim.max * scale;
+      const min = +(lim.min * scale).toFixed(3), max = +(lim.max * scale).toFixed(3);
       const step = box.dataset.step || scale;
-      const sc = scale > 1 ? '" data-scale="' + scale : '';
+      const sc = scale !== 1 ? '" data-scale="' + scale : '';
       box.innerHTML =
         '<input type="range" min="' + min + '" max="' + max +
         '" step="' + step + '">' +
@@ -853,7 +866,7 @@
     for (const el of document.querySelectorAll('[data-key]')) {
       let val = v[el.dataset.key];
       if (val === undefined) { continue; }
-      if (el.dataset.scale) { val = String(val * el.dataset.scale); }
+      if (el.dataset.scale) { val = String(+(val * el.dataset.scale).toFixed(3)); }
       if (el.type === 'checkbox') { el.checked = val !== '0'; }
       else { el.value = val; }
       if (el.type === 'number') {
@@ -883,7 +896,7 @@
     let val = el.type === 'checkbox' ? (el.checked ? 1 : 0) : el.value;
     if (el.dataset.scale) {
       val = Math.round(val / el.dataset.scale);
-      el.value = val * el.dataset.scale;
+      el.value = +(val * el.dataset.scale).toFixed(3);
       const range = el.parentElement.querySelector('input[type=range]');
       if (range) { range.value = el.value; }
     }
@@ -2354,6 +2367,73 @@
     } catch (e) {
       setStatus(String(e.message || e), 'bad');
     }
+  };
+  /* The gyro meter. $imu returns what arrived since the last one and
+     resets, so the page polls it and keeps the totals. */
+  let imuTimer = null, imu = null;
+  const imuShow = () => {
+    const s = imu.ms / 1000 || 1;
+    const per = imu.samples > 1 ? (imu.span / (imu.samples - 1)).toFixed(0) : '-';
+    $('#imu').textContent = [
+      'seconds        ' + s.toFixed(1),
+      'reports/s      ' + (imu.reports / s).toFixed(0),
+      'samples/s      ' + (imu.samples / s).toFixed(0),
+      'longest gap    ' + imu.gap + ' ms',
+      'clock/sample   ' + per,
+      'peak gyro X    ' + imu.peak[0],
+      'peak gyro Y    ' + imu.peak[1],
+      'peak gyro Z    ' + imu.peak[2],
+      'near 32767     ' + imu.sat + ' samples',
+    ].join('\n');
+    $('#imu').classList.remove('hide');
+  };
+  const imuPoll = async () => {
+    if (!writer) {
+      clearInterval(imuTimer);
+      imuTimer = null;
+      $('#imu-run').textContent = 'Start';
+      return;
+    }
+    try {
+      const r = await send('imu');
+      if (imu) {
+        imu.ms += +r.ms || 0;
+        imu.reports += +r.reports || 0;
+        imu.samples += +r.samples || 0;
+        imu.span += +r.ts_span || 0;
+        imu.gap = Math.max(imu.gap, +r.gap_max || 0);
+        imu.sat += +r.sat || 0;
+        ['peak_x', 'peak_y', 'peak_z'].forEach((k, i) => {
+          imu.peak[i] = Math.max(imu.peak[i], +r[k] || 0);
+        });
+        imuShow();
+      } else {
+        imu = { ms: 0, reports: 0, samples: 0, span: 0, gap: 0, sat: 0, peak: [0, 0, 0] };
+      }
+    } catch (e) {
+      setStatus(String(e.message || e), 'bad');
+    }
+  };
+  $('#imu-run').onclick = async () => {
+    if (!writer) { return; }
+    if (imuTimer) {
+      clearInterval(imuTimer);
+      imuTimer = null;
+      await imuPoll();
+      $('#imu-run').textContent = 'Start';
+      $('#imu-copy').disabled = !imu || !imu.ms;
+      return;
+    }
+    imu = null;
+    await imuPoll();	/* resets the puck's count */
+    imuTimer = setInterval(imuPoll, 250);
+    $('#imu-run').textContent = 'Stop';
+    $('#imu-copy').disabled = true;
+  };
+  $('#imu-copy').onclick = () => {
+    navigator.clipboard.writeText($('#imu').textContent)
+      .then(() => setStatus('Result copied', 'ok'))
+      .catch(() => setStatus('Could not copy the result', 'bad'));
   };
   $('#log-copy').onclick = () => {
     navigator.clipboard.writeText($('#log').textContent)

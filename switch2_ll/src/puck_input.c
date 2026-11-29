@@ -23,6 +23,7 @@
 #include <string.h>
 
 #include "puck_input.h"
+#include "switch2_store.h"
 
 static struct puck_input g_in[PUCK_HID_SLOTS];
 
@@ -61,6 +62,158 @@ static uint32_t g_imu_ts[PUCK_HID_SLOTS];
 static struct puck_imu g_hist[PUCK_HID_SLOTS][PUCK_IMU_HIST];
 static uint32_t g_hist_n[PUCK_HID_SLOTS];
 
+/* Gyro meter for slot 0. The page's resets on each read, the session's
+ * is saved for the log.
+ */
+struct meter {
+	uint32_t since;		/* uptime the count started */
+	uint32_t reports;	/* reports carrying motion */
+	uint32_t samples;	/* distinct samples among them */
+	uint32_t last_ms;	/* uptime of the last distinct sample */
+	uint32_t gap_max;	/* longest wait between distinct samples, ms */
+	uint32_t gaps20;	/* waits of 20 ms or more */
+	uint32_t ts_first, ts_last;	/* the controller's own clock */
+	uint16_t peak[3];	/* largest |gyro| per raw axis */
+	uint32_t sat;		/* samples with an axis near full scale */
+};
+
+static struct meter g_meter, g_session;
+
+/* A longer gap starts a new session */
+#define METER_NEW_SESSION_MS 1000
+
+static void meter_add(struct meter *m, uint32_t now, uint32_t ts,
+		      const int16_t g[3])
+{
+	bool sat = false;
+
+	if (m->samples == 0) {
+		m->ts_first = ts;
+		if (!m->since) {
+			m->since = now ? now : 1;
+		}
+	} else {
+		uint32_t gap = now - m->last_ms;
+
+		if (gap > m->gap_max) {
+			m->gap_max = gap;
+		}
+		if (gap >= 20) {
+			m->gaps20++;
+		}
+	}
+	m->ts_last = ts;
+	m->last_ms = now;
+	m->samples++;
+	for (int k = 0; k < 3; k++) {
+		uint16_t a = (uint16_t)(g[k] < 0 ? -(int32_t)g[k] : g[k]);
+
+		if (a > m->peak[k]) {
+			m->peak[k] = a;
+		}
+		if (a >= 32000) {
+			sat = true;
+		}
+	}
+	if (sat) {
+		m->sat++;
+	}
+}
+
+static void meter_sample(uint32_t ts, int16_t gx, int16_t gy, int16_t gz)
+{
+	uint32_t now = k_uptime_get_32();
+	const int16_t g[3] = { gx, gy, gz };
+
+	if (g_session.samples &&
+	    now - g_session.last_ms > METER_NEW_SESSION_MS) {
+		memset(&g_session, 0, sizeof(g_session));
+	}
+	meter_add(&g_meter, now, ts, g);
+	meter_add(&g_session, now, ts, g);
+}
+
+static void meter_count_report(void)
+{
+	g_meter.reports++;
+	if (g_session.samples) {
+		g_session.reports++;
+	}
+}
+
+static void meter_print(const struct meter *m, uint32_t ms)
+{
+	printk("ms=%u\n", ms);
+	printk("reports=%u\nsamples=%u\ngap_max=%u\ngaps20=%u\n", m->reports,
+	       m->samples, m->gap_max, m->gaps20);
+	printk("ts_span=%u\n", m->samples > 1 ? m->ts_last - m->ts_first : 0);
+	printk("peak_x=%u\npeak_y=%u\npeak_z=%u\nsat=%u\n", m->peak[0],
+	       m->peak[1], m->peak[2], m->sat);
+}
+
+void puck_input_meter_dump(void)
+{
+	unsigned int key = irq_lock();
+	struct meter m = g_meter;
+	uint32_t now = k_uptime_get_32();
+
+	memset(&g_meter, 0, sizeof(g_meter));
+	g_meter.since = now;
+	irq_unlock(key);
+
+	meter_print(&m, m.since ? now - m.since : 0);
+}
+
+/* The saved session */
+struct meter_rec {
+	uint8_t version;
+	uint8_t type;
+	uint8_t pad[2];
+	uint32_t ms;
+	struct meter m;
+};
+
+#define METER_REC_VERSION 1
+#define METER_MIN_MS 10000	/* shorter sessions keep the last one */
+
+void puck_input_meter_save(uint8_t type)
+{
+	unsigned int key = irq_lock();
+	struct meter_rec r = { .version = METER_REC_VERSION, .type = type };
+
+	r.m = g_session;
+	irq_unlock(key);
+
+	r.ms = r.m.samples ? r.m.last_ms - r.m.since : 0;
+	if (r.ms < METER_MIN_MS) {
+		return;
+	}
+	(void)switch2_store_save_meter(&r, sizeof(r));
+}
+
+void puck_input_meter_log(void)
+{
+	static const char *const names[] = { "Switch 1 Pro", "Switch 1 Pro",
+					     "Pro Controller 2", "Joy-Con pair" };
+	struct meter_rec r;
+
+	if (!switch2_store_load_meter(&r, sizeof(r)) ||
+	    r.version != METER_REC_VERSION) {
+		printk("gyro meter: nothing saved yet. Play for 10 s or more, then turn "
+		       "the controller off\n");
+		return;
+	}
+	printk("gyro meter, the last session as %s, %u s\n",
+	       r.type < ARRAY_SIZE(names) ? names[r.type] : "?", r.ms / 1000);
+	printk("  %u samples/s, %u reports/s, longest gap %u ms, %u gaps of 20 ms+\n",
+	       (unsigned)((uint64_t)r.m.samples * 1000 / MAX(r.ms, 1u)),
+	       (unsigned)((uint64_t)r.m.reports * 1000 / MAX(r.ms, 1u)),
+	       r.m.gap_max, r.m.gaps20);
+	printk("  clock/sample %u, peak gyro %u %u %u, %u near full scale\n",
+	       r.m.samples > 1 ? (r.m.ts_last - r.m.ts_first) / (r.m.samples - 1) : 0,
+	       r.m.peak[0], r.m.peak[1], r.m.peak[2], r.m.sat);
+}
+
 int puck_input_imu_recent(int slot, struct puck_imu *out, int n)
 {
 	uint32_t have;
@@ -74,6 +227,28 @@ int puck_input_imu_recent(int slot, struct puck_imu *out, int n)
 		out[got] = g_hist[slot][(have - 1 - got) % PUCK_IMU_HIST];
 		got++;
 	}
+	return got;
+}
+
+int puck_input_imu_since(int slot, uint32_t *seq, struct puck_imu *out,
+			 int max)
+{
+	unsigned int key;
+	uint32_t have, from;
+	int got = 0;
+
+	if (slot < 0 || slot >= PUCK_HID_SLOTS || max <= 0) {
+		return 0;
+	}
+	max = MIN(max, PUCK_IMU_HIST);
+	key = irq_lock();
+	have = g_hist_n[slot];
+	from = have - *seq > (uint32_t)max ? have - (uint32_t)max : *seq;
+	for (uint32_t i = from; i != have; i++) {
+		out[got++] = g_hist[slot][i % PUCK_IMU_HIST];
+	}
+	irq_unlock(key);
+	*seq = have;
 	return got;
 }
 
@@ -138,7 +313,14 @@ bool puck_input_update(int slot, const uint8_t *rep, int len)
 			h->gx = (int16_t)s16off(rep, 38);
 			h->gy = (int16_t)s16off(rep, 40);
 			h->gz = (int16_t)s16off(rep, 42);
+			h->ts = ts;
 			g_hist_n[slot]++;
+			if (slot == 0) {
+				meter_sample(ts, h->gx, h->gy, h->gz);
+			}
+		}
+		if (slot == 0) {
+			meter_count_report();
 		}
 		g_imu_ts[slot] = ts;
 	}

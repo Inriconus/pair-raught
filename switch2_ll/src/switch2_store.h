@@ -255,6 +255,10 @@ extern uint8_t switch2_store_debug;
 uint8_t switch2_store_load_debug(void);
 int switch2_store_save_debug(void);
 
+/* The gyro meter's last session, saved only outside play */
+int switch2_store_save_meter(const void *rec, size_t len);
+bool switch2_store_load_meter(void *rec, size_t len);
+
 /* The last three boots' USB and radio events (see puck_wake_timing.h). */
 int switch2_store_save_boot_records(const void *rec, size_t len);
 bool switch2_store_load_boot_records(void *rec, size_t len);
