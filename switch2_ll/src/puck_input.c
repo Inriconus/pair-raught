@@ -230,6 +230,37 @@ int puck_input_imu_recent(int slot, struct puck_imu *out, int n)
 	return got;
 }
 
+/* A raw capture of slot 0's samples, for $cap and $capdump */
+#define CAP_N 512
+static struct puck_imu g_cap[CAP_N];
+static uint32_t g_cap_n;
+static bool g_cap_on;
+
+static void capture_sample(const struct puck_imu *h)
+{
+	if (g_cap_on) {
+		g_cap[g_cap_n++] = *h;
+		g_cap_on = g_cap_n < CAP_N;
+	}
+}
+
+void puck_input_capture_start(void)
+{
+	g_cap_n = 0;
+	g_cap_on = true;
+}
+
+void puck_input_capture_dump(void)
+{
+	printk("n=%u\n", g_cap_n);
+	for (uint32_t i = 0; i < g_cap_n && !g_cap_on; i++) {
+		const struct puck_imu *p = &g_cap[i];
+
+		printk("s=%u %d %d %d %d %d %d\n", p->ts, p->gx, p->gy, p->gz,
+		       p->ax, p->ay, p->az);
+	}
+}
+
 int puck_input_imu_since(int slot, uint32_t *seq, struct puck_imu *out,
 			 int max)
 {
@@ -317,6 +348,7 @@ bool puck_input_update(int slot, const uint8_t *rep, int len)
 			g_hist_n[slot]++;
 			if (slot == 0) {
 				meter_sample(ts, h->gx, h->gy, h->gz);
+				capture_sample(h);
 			}
 		}
 		if (slot == 0) {

@@ -938,6 +938,13 @@ void puck_settings_command(char *line)
 		wake_timing_dump();
 		puck_input_meter_log();
 		printk("%s\n", CFG_END);
+	} else if (!strcmp(line, "cap")) {
+		puck_input_capture_start();
+		printk("%s\nok=cap\n%s\n", CFG_BEGIN, CFG_END);
+	} else if (!strcmp(line, "capdump")) {
+		printk("%s\n", CFG_BEGIN);
+		puck_input_capture_dump();
+		printk("%s\n", CFG_END);
 	} else if (!strcmp(line, "imu")) {
 		/* The gyro meter, for the config page's Debug section */
 		printk("%s\n", CFG_BEGIN);

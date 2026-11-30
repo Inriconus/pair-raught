@@ -106,6 +106,10 @@ void puck_input_meter_dump(void);
 void puck_input_meter_save(uint8_t type);
 void puck_input_meter_log(void);
 
+/* A 512 sample raw capture, started then printed once full */
+void puck_input_capture_start(void);
+void puck_input_capture_dump(void);
+
 /* Read a slot's current state. Returns false if nothing has been decoded. */
 bool puck_input_get(int slot, struct puck_input *out);
 
