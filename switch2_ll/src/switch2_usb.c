@@ -1308,6 +1308,9 @@ struct ns2_imu {
 	int32_t rem[3];		/* what the division left, carried */
 	uint32_t seq;		/* puck_input_imu_since() position */
 	uint32_t last_ts;	/* the controller's clock at the last sample, 0 none */
+	uint32_t from[3];	/* where the reported totals glide from */
+	uint32_t at_ms;		/* when that glide started */
+	uint32_t dur_ms;	/* how long it takes, 0 none yet */
 };
 
 /* Started where the real controller's totals start. */
@@ -1316,6 +1319,27 @@ static struct ns2_imu g_imu_usb = { .gyro = { 1u << 24, 1u << 24, 1u << 23 } };
 /* The controller's sample period, in its clock's us */
 #define NS2_SAMPLE_US	10300u
 #define NS2_SPAN_MAX_US	200000u
+
+/* A real controller's top rate, full scale at gain 10. Pitch and roll
+ * only, the scale measured on those.
+ */
+#define NS2_RATE_MAX	(32767 * 10)
+
+/* The reported totals, gliding from `from` to `gyro` over dur_ms */
+static void ns2_glide(const struct ns2_imu *st, uint32_t now, uint32_t out[3])
+{
+	uint32_t f = MIN(now - st->at_ms, st->dur_ms);
+
+	for (unsigned k = 0; k < 3; k++) {
+		if (!st->dur_ms) {
+			out[k] = st->gyro[k];
+			continue;
+		}
+		out[k] = st->from[k] + (uint32_t)(int32_t)(
+			(int64_t)(int32_t)(st->gyro[k] - st->from[k]) * f /
+			st->dur_ms);
+	}
+}
 
 /* mouse_pose: lying on the rail side and still, the Joy-Con's mouse mode. */
 static void ns2_motion(uint8_t *m, bool mouse_pose, struct ns2_imu *st)
@@ -1327,12 +1351,14 @@ static void ns2_motion(uint8_t *m, bool mouse_pose, struct ns2_imu *st)
 	uint32_t dt = st->last_ms ? now - st->last_ms : NS2_IN_PERIOD_MS;
 	int32_t a[3] = { 0, 0, 4096 };	/* flat and still when nothing is paired */
 	int n = puck_input_imu_since(0, &st->seq, s, PUCK_IMU_HIST);
+	uint32_t out[3], spans = 0;
 
 	/* The count field is three bits */
 	st->last_ms = now;
 	dt = CLAMP(dt, 1u, 50u);
 
 	memcpy(m, NS2_MOTION[0], NS2_MOTION_LEN);
+	ns2_glide(st, now, out);
 
 	if (mouse_pose) {
 		a[0] = 4096;
@@ -1360,8 +1386,8 @@ static void ns2_motion(uint8_t *m, bool mouse_pose, struct ns2_imu *st)
 		for (int i = 0; i < n; i++) {
 			uint32_t span = s[i].ts - st->last_ts;
 			const int32_t g[3] = {
-				s[i].gx * g_cfg.gyro_gain[0],
-				s[i].gy * g_cfg.gyro_gain[1],
+				CLAMP(s[i].gx * g_cfg.gyro_gain[0], -NS2_RATE_MAX, NS2_RATE_MAX),
+				CLAMP(s[i].gy * g_cfg.gyro_gain[1], -NS2_RATE_MAX, NS2_RATE_MAX),
 				s[i].gz * g_cfg.gyro_gain[2],
 			};
 
@@ -1369,6 +1395,7 @@ static void ns2_motion(uint8_t *m, bool mouse_pose, struct ns2_imu *st)
 				span = NS2_SAMPLE_US;
 			}
 			st->last_ts = s[i].ts ? s[i].ts : 1;
+			spans += span;
 			for (unsigned k = 0; k < 3; k++) {
 				int64_t t = (int64_t)g[k] * span + st->rem[k];
 
@@ -1380,14 +1407,23 @@ static void ns2_motion(uint8_t *m, bool mouse_pose, struct ns2_imu *st)
 		st->last_ts = 0;
 	}
 
+	/* New samples glide in over the time they cover, so every report
+	 * moves and none goes past a real sample.
+	 */
+	if (spans) {
+		memcpy(st->from, out, sizeof(st->from));
+		st->at_ms = now;
+		st->dur_ms = MAX(spans / 1000, 1u);
+	}
+
 	ns2_put_bits(m, 0, 12, now);
 	ns2_put_bits(m, 12, 3, MIN(dt, 7u));
-	ns2_put_bits(m, 41, 31, gyro[0]);
+	ns2_put_bits(m, 41, 31, out[0]);
 	/* Y may own bit 103, the one bit no field claimed. Left at the
 	 * template's 0, a total crossing zero would read as a jump of 2^31.
 	 */
-	ns2_put_bits(m, 72, 32, gyro[1]);
-	ns2_put_bits(m, 104, 24, gyro[2]);
+	ns2_put_bits(m, 72, 32, out[1]);
+	ns2_put_bits(m, 104, 24, out[2]);
 	sys_put_le32((uint32_t)(a[0] * 65536), &m[16]);
 	sys_put_le32((uint32_t)(a[1] * 65536), &m[20]);
 	sys_put_le32((uint32_t)(a[2] * 65536), &m[24]);
