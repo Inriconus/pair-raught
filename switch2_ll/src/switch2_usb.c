@@ -38,6 +38,7 @@
 #include <hal/nrf_power.h>
 #include <zephyr/sys/reboot.h>
 #include <string.h>
+#include <math.h>
 
 #include "switch2_usb.h"
 #include "switch2_store.h"
@@ -1311,7 +1312,77 @@ struct ns2_imu {
 	uint32_t from[3];	/* where the reported totals glide from */
 	uint32_t at_ms;		/* when that glide started */
 	uint32_t dur_ms;	/* how long it takes, 0 none yet */
+	float grav[3];		/* gravity as the gyro turns it, raw accel units */
+	bool grav_ok;
 };
+
+/* Raw gyro counts per rad/s, from the captures, and how slowly gravity
+ * follows the real accel.
+ */
+#define NS2_GYRO_PER_RAD	820.0f
+#define NS2_GRAV_FOLLOW_US	1000000.0f
+
+/* Accel beyond gravity is dropped below LOW and sent whole from HIGH, so
+ * aiming stays steady and a shake still counts. Raw units, 16384 to the g.
+ */
+#define NS2_SHAKE_LOW	8192.0f
+#define NS2_SHAKE_HIGH	16384.0f
+
+/* Turn gravity with one sample's rotation, then lean it toward the
+ * measured accel, so a wrist jerk doesn't read as a tilt.
+ */
+static void ns2_gravity(struct ns2_imu *st, const struct puck_imu *p,
+			uint32_t span_us)
+{
+	const float a[3] = { p->ax, p->ay, p->az };
+	float *v = st->grav;
+
+	if (!st->grav_ok) {
+		memcpy(v, a, sizeof(a));
+		st->grav_ok = true;
+		return;
+	}
+
+	float t = (float)span_us / 1e6f / NS2_GYRO_PER_RAD;
+	float wx = p->gx * t, wy = p->gy * t, wz = p->gz * t;
+	float x = v[0], y = v[1], z = v[2];
+	float k = MIN((float)span_us / NS2_GRAV_FOLLOW_US, 1.0f);
+
+	/* a vector fixed in the world, seen from the turning controller */
+	v[0] = x - (wy * z - wz * y);
+	v[1] = y - (wz * x - wx * z);
+	v[2] = z - (wx * y - wy * x);
+	for (int i = 0; i < 3; i++) {
+		v[i] += (a[i] - v[i]) * k;
+	}
+
+	/* held at 1 g, 16384 counts */
+	float len = sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+
+	if (len > 1.0f) {
+		for (int i = 0; i < 3; i++) {
+			v[i] *= 16384.0f / len;
+		}
+	}
+}
+
+/* Gravity plus any hard shake, in raw units */
+static void ns2_accel(const struct ns2_imu *st, const struct puck_input *in,
+		      float out[3])
+{
+	const float a[3] = { in->ax, in->ay, in->az };
+	float d[3], len = 0.0f, k;
+
+	for (int i = 0; i < 3; i++) {
+		d[i] = a[i] - st->grav[i];
+		len += d[i] * d[i];
+	}
+	k = (sqrtf(len) - NS2_SHAKE_LOW) / (NS2_SHAKE_HIGH - NS2_SHAKE_LOW);
+	k = CLAMP(k, 0.0f, 1.0f);
+	for (int i = 0; i < 3; i++) {
+		out[i] = st->grav[i] + d[i] * k;
+	}
+}
 
 /* Started where the real controller's totals start. */
 static struct ns2_imu g_imu_usb = { .gyro = { 1u << 24, 1u << 24, 1u << 23 } };
@@ -1396,6 +1467,7 @@ static void ns2_motion(uint8_t *m, bool mouse_pose, struct ns2_imu *st)
 			}
 			st->last_ts = s[i].ts ? s[i].ts : 1;
 			spans += span;
+			ns2_gravity(st, &s[i], span);
 			for (unsigned k = 0; k < 3; k++) {
 				int64_t t = (int64_t)g[k] * span + st->rem[k];
 
@@ -1403,8 +1475,18 @@ static void ns2_motion(uint8_t *m, bool mouse_pose, struct ns2_imu *st)
 				st->rem[k] = (int32_t)(t % 8000);
 			}
 		}
+		/* the same frame as above */
+		if (st->grav_ok) {
+			float v[3];
+
+			ns2_accel(st, &in, v);
+			for (int k = 0; k < 3; k++) {
+				a[k] = (int32_t)v[k] / 4;
+			}
+		}
 	} else {
 		st->last_ts = 0;
+		st->grav_ok = false;
 	}
 
 	/* New samples glide in over the time they cover, so every report
