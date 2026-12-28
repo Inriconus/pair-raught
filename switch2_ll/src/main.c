@@ -1305,9 +1305,8 @@ static void presence_fn(struct k_work *work)
 	k_work_schedule(&g_presence_work, K_MSEC(GONE_CHECK_MS));
 }
 
-/* A held boot goes on the bus the moment the controller answers, and the
- * Joy-Con pair's left one on air. Polled, since the RF thread cannot touch
- * USB itself.
+/* Attach a held boot once the controller answers. Polled, since the RF
+ * thread cannot touch USB.
  */
 #define HELD_POLL_MS 20
 
@@ -1866,10 +1865,8 @@ static void quick_boot_fn(struct k_work *work)
 
 static K_WORK_DELAYABLE_DEFINE(g_quick_boot_work, quick_boot_fn);
 
-/*
- * The wake test. A boot with a wake still in flight means the console cut
- * USB power during it, so the presses over USB have to start again here,
- * once the console has configured the pad.
+/* The wake test. The console cut USB power during the wake, so press again
+ * once it has configured the pad.
  */
 #define WOKE_WAIT_MS	100
 #define WOKE_TRIES	200	/* 20 s, past a Switch 1 Pro replug */
@@ -2013,21 +2010,15 @@ int main(void)
 	}
 	g_pairing = g_repair_req || (puck_usb_is_dual() && !g_dual_known);
 	if (wake_boot() && !g_repair_req) {
-		/* Straight to the wake, with BLE already up. RF would only be
-		 * handed back again.
-		 */
+		/* Straight to the wake, with BLE already up */
 		wake_boot_start();
 	} else if (puck_usb_held() || (!g_repair_req && puck_usb_needs_rf())) {
-		/* A held Joy-Con pair too. RF alone hears the controller, BLE
-		 * comes when it answers, as after the controller was off.
-		 */
+		/* A held Joy-Con pair too, BLE once the controller answers */
 		g_pro_boot_pending = true;
 		pro_boot_schedule();
 	}
 
-	/* The Joy-Con pair has no console to wait for, so its left Joy-Con
-	 * goes on air now rather than after the boot wait.
-	 */
+	/* The left Joy-Con goes on air without the boot wait */
 	if (puck_usb_is_dual() && !puck_usb_held()) {
 		start_adv();
 	}

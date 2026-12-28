@@ -107,9 +107,8 @@ static uint32_t pro_buttons(const struct puck_input *in, bool *gl, bool *gr)
 	 *                                                   see the note at the
 	 *                                                   paddle mappings
 	 *
-	 * All but the last two share the four-paddle hold, so they suppress the
-	 * face and d-pad buttons: a paddle mapped to A would otherwise put A
-	 * straight back, because holding the paddles IS the chord.
+	 * The back-4 chords suppress the face and d-pad buttons too, or a
+	 * paddle mapped to A would put A straight back.
 	 */
 	const bool back4 = (b & CHORD_BACK4) == CHORD_BACK4;
 	const bool poweroff = (b & (TB_STEAM | TB_Y)) == (TB_STEAM | TB_Y);

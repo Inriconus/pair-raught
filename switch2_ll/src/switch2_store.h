@@ -147,10 +147,8 @@ uint8_t switch2_store_take_usb_mode(void);
 bool switch2_store_quick_boot(uint8_t needed);
 void switch2_store_quick_boot_clear(void);
 
-/*
- * Set while a wake is in flight and cleared when it ends without a reboot.
- * Still set at boot means the console cut USB power during the wake. Taking
- * it clears it.
+/* Set while a wake is in flight. Still set at boot, the console cut USB
+ * power during it. Taking it clears it.
  */
 void switch2_store_set_woke(bool on);
 bool switch2_store_take_woke(void);
@@ -245,11 +243,8 @@ bool switch2_store_load_ns2_cal(void *cal, size_t len);
 int switch2_store_save_wake_timing(const void *rec, size_t len);
 bool switch2_store_load_wake_timing(void *rec, size_t len);
 
-/*
- * debug.log, read at mount. With it 0 the debug records (boot records, wake
- * timing, wake check, rumble and mouse flags, the Pro Controller 2 record,
- * the boot breadcrumb and the last USB mode) are never written, so play
- * never waits on flash.
+/* debug.log, read at mount. At 0 no debug record is written, so play never
+ * waits on flash.
  */
 extern uint8_t switch2_store_debug;
 uint8_t switch2_store_load_debug(void);

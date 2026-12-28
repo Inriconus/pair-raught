@@ -59,10 +59,8 @@ bool switch2_usb_jc(void);
 /* Fresh Steam Controller input, so send a report now. */
 void switch2_usb_input_ready(void);
 
-/*
- * The wake test, wake.unlock 2 or 3. Press B over USB to clear the lock
- * screen, with the BLE unlock's timing. The whole sequence takes
- * switch2_usb_unlock_ms().
+/* The wake test, wake.unlock 2 or 3. Press B over USB with the BLE unlock's
+ * timing, switch2_usb_unlock_ms() in all.
  */
 void switch2_usb_unlock_start(void);
 uint32_t switch2_usb_unlock_ms(void);

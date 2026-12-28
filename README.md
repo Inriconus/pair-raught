@@ -63,14 +63,15 @@ times in a row, pulling it within a second or two the first two times. The third
 dongle.
 
 **Off is off.** In every controller type, with the Steam Controller turned off for a couple of seconds,
-the puck leaves USB, so the console frees its player slot, and comes back when the controller does.
+the puck leaves USB, so the console frees its player slot, and comes back when the controller does. A puck
+plugged in with the controller off waits for it the same way.
 Steam + Y, held a quarter of a second, turns the controller off.
 
 **C from the controller.** Steam + View presses C, on a Pro Controller 2 or a Joy-Con pair.
 
 **Configures itself.** In dongle mode the puck appears as a small read-only USB drive holding a config
-page. Open it in Chrome, Edge or Firefox and it talks back to the puck over WebSerial. Nothing to install, and no
-copy of the page that can disagree with the firmware behind it.
+page. Open it in Chrome, Edge or Firefox and it talks back to the puck over WebSerial. Nothing to install,
+and no copy of the page that can disagree with the firmware behind it.
 
 **Motion, rumble, and a trackpad mouse.** The IMU reaches the console and its calibration survives a power
 cycle. Rumble arrives from the console and is relayed to the controller over RF. In the "Pro Controller,
@@ -291,12 +292,18 @@ pairing mode, then open Change Grip/Order. The console has to be in Bluetooth ra
 <details>
 <summary><b>Configuring</b></summary>
 
-Open `RAUGHT.HTM` from the puck's own drive in Chrome, Edge or Firefox 151 or later. It talks back over WebSerial, so nothing
-needs installing, and the page can never be out of step with the firmware serving it.
+Open `RAUGHT.HTM` from the puck's own drive in Chrome, Edge or Firefox 151 or later. It talks back over
+WebSerial, so nothing needs installing, and the page can never be out of step with the firmware serving it.
 
 The drive is only present in dongle mode. In Pro Controller mode the puck does not offer one, because a
 console has no use for a drive and adding interfaces to a working Pro Controller is a risk with nothing
 to gain.
+
+**Gyro.** Keep Up and down and Tilt near 1.0 and raise the sensitivity in the game instead. Set much
+higher, the view can start to misbehave after a while, until the puck is replugged.
+
+**Reporting a problem.** Turn on **Debug logging** in the Debug tab, play until it happens, then load and
+copy the log there. Turn it off again afterward, since saving the log can briefly pause the controller.
 
 </details>
 

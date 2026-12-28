@@ -89,8 +89,8 @@ void boot_record_init(void);
 /* Save the records now if any are waiting, held while BLE shared the radio. */
 void boot_record_flush(void);
 
-/* Save what a wake hold saw at once, for 'l'. Kept apart from the boot
- * records, which the Joy-Con pair holds back and a wake's reboots push out.
+/* Save what a wake hold saw, for 'l'. Kept apart from the boot records,
+ * which a wake's reboots push out.
  */
 void wake_check_record(uint8_t mode, bool configured, bool suspended,
 		       bool streaming, bool refused);

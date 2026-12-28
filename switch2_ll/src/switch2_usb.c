@@ -1316,14 +1316,12 @@ struct ns2_imu {
 	bool grav_ok;
 };
 
-/* Raw gyro counts per rad/s, from the captures, and how slowly gravity
- * follows the real accel.
- */
+/* Raw gyro counts per rad/s, and how slowly gravity follows the accel */
 #define NS2_GYRO_PER_RAD	820.0f
 #define NS2_GRAV_FOLLOW_US	1000000.0f
 
 /* Accel beyond gravity is dropped below LOW and sent whole from HIGH, so
- * aiming stays steady and a shake still counts. Raw units, 16384 to the g.
+ * only a shake gets through. 16384 to the g.
  */
 #define NS2_SHAKE_LOW	8192.0f
 #define NS2_SHAKE_HIGH	16384.0f
@@ -1450,9 +1448,8 @@ static void ns2_motion(uint8_t *m, bool mouse_pose, struct ns2_imu *st)
 		a[1] = ax1;
 		a[2] = az1;
 
-		/* Each sample covers the time since the last one, so a lost
-		 * sample is made up by the next. Gain 10 is 1.25, the console
-		 * against the Steam Controller.
+		/* Each sample covers the time since the last, which makes up
+		 * for lost ones. Gain 10 is 1.25.
 		 */
 		for (int i = 0; i < n; i++) {
 			uint32_t span = s[i].ts - st->last_ts;
@@ -1489,9 +1486,7 @@ static void ns2_motion(uint8_t *m, bool mouse_pose, struct ns2_imu *st)
 		st->grav_ok = false;
 	}
 
-	/* New samples glide in over the time they cover, so every report
-	 * moves and none goes past a real sample.
-	 */
+	/* New samples glide in over the time they cover */
 	if (spans) {
 		memcpy(st->from, out, sizeof(st->from));
 		st->at_ms = now;
@@ -1668,10 +1663,7 @@ static bool jc_mousing(void)
 	return last_touch && now - last_touch < JC_MOUSE_TAIL_MS;
 }
 
-/*
- * The wake test's unlock over USB. B pressed wake.presses times, timed as the
- * BLE presses are, with a report counted as about 30 ms.
- */
+/* The wake test's unlock over USB, a report counted as about 30 ms */
 #define UNLOCK_TICK_MS 30
 
 static uint32_t g_unlock_at;	/* uptime of the first press, 0 for none */

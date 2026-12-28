@@ -50,10 +50,8 @@ bool puck_usb_needs_rf(void);
  */
 bool puck_usb_is_dual(void);
 
-/*
- * A console is awake and reading this pad. A sleeping Switch 2 restarts the
- * puck and never configures the new boot, so being configured this boot on
- * a bus that is not suspended means awake.
+/* A console is awake and reading this pad. A sleeping Switch 2 never
+ * configures it.
  */
 bool puck_usb_console_awake(void);
 
@@ -71,11 +69,8 @@ uint8_t puck_usb_mode_now(void);
  */
 void puck_usb_present(bool on);
 
-/*
- * A Pro Controller boot stays off the bus until its controller answers, so a
- * console sees no pad with the controller off. Call before puck_usb_init().
- * Only a saved controller type with a controller bonded is held.
- * puck_usb_present(true) attaches.
+/* Keep a saved controller type off the bus until its bonded controller
+ * answers. Call before puck_usb_init(). puck_usb_present(true) attaches.
  */
 void puck_usb_hold_at_boot(bool hold);
 

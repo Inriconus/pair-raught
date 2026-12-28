@@ -112,16 +112,12 @@ static bool g_configured;	/* a host has configured the device, this bus session 
 static bool g_hold_wanted;	/* see puck_usb_hold_at_boot() */
 static bool g_held;		/* this boot has not been on the bus yet */
 
-/*
- * A Switch 2 woken with the puck as a Switch 1 Pro Controller configured it
- * and then never ran the handshake, which left the pad dead and no unlock
- * possible. Leaving the bus once and coming back is a plug-in to the console.
+/* A Switch 2 can wake, configure the Switch 1 Pro Controller and skip its
+ * handshake, which leaves the pad dead. A replug gets it going.
  */
 #define PRO1_HANDSHAKE_S 5
 
-/* After a wake the console skipped it every time, so less of a wait. A boot
- * after a wake is the one boot not held.
- */
+/* After a wake it was skipped every time, so wait less */
 #define PRO1_HANDSHAKE_WOKE_S 3	/* one came 1.7 s after the configuration */
 
 static void pro1_handshake_fn(struct k_work *work)
