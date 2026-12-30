@@ -86,6 +86,9 @@ void rf_link_note_counts(void);
  */
 void rf_link_dump(void);
 
+/* True while the RF thread runs the 4 ms loop and sends a report each pass */
+bool rf_link_fast(void);
+
 #endif /* RF_LINK_H */
 
 /*

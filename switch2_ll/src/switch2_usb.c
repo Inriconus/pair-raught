@@ -1099,6 +1099,8 @@ void switch2_usb_mask_iso(void)
  * switch2_usb_input_ready().
  */
 #define NS2_IN_PERIOD_MS 4
+/* In the fast RF loop each pass sends, so this only fills in for a stall */
+#define NS2_IN_FAST_MS 12
 
 struct ns2_data {
 	atomic_t state;
@@ -2086,7 +2088,8 @@ static void ns2_in_fn(struct k_work *work)
 	}
 
 again:
-	k_work_schedule(&ns2_in, K_MSEC(NS2_IN_PERIOD_MS));
+	k_work_schedule(&ns2_in, K_MSEC(rf_link_fast() ? NS2_IN_FAST_MS :
+					NS2_IN_PERIOD_MS));
 }
 
 void switch2_usb_input_ready(void)

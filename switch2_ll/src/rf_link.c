@@ -849,7 +849,8 @@ static void rf_decode_f1(int slot, uint8_t rxlen)
 				}
 			}
 
-			if (fresh && slot == 0) {
+			/* The fast loop sends once the whole reply is decoded */
+			if (fresh && slot == 0 && !rf_link_fast()) {
 				switch2_usb_input_ready();
 			}
 
@@ -1310,8 +1311,22 @@ void rf_link_task(void)
 #define RF_THREAD_STACK 1024
 #define RF_THREAD_PRIO  7
 
+/* Poll as a Pro Controller 2 every 4 ms, the controller's own report rate.
+ * Dongle mode keeps the slower loop, since a fast one can wedge the console.
+ * The idea and the measurements are K-GrooveEnjoyer's, from slop-raught.
+ */
+#define RF_FAST_PERIOD_MS 4
+
+bool rf_link_fast(void)
+{
+	return g_active && !g_shared && puck_usb_is_pro2() &&
+	       !puck_usb_is_dual() && !puck_usb_has_dongle();
+}
+
 static void rf_thread_fn(void *a, void *b, void *c)
 {
+	int64_t next = 0;
+
 	ARG_UNUSED(a); ARG_UNUSED(b); ARG_UNUSED(c);
 
 	while (1) {
@@ -1341,6 +1356,16 @@ static void rf_thread_fn(void *a, void *b, void *c)
 		}
 
 		rf_link_task();
+		if (rf_link_fast()) {
+			int64_t now;
+
+			switch2_usb_input_ready();
+			now = k_uptime_get();
+			/* A late pass moves the schedule, it never bursts */
+			next = MAX(next + RF_FAST_PERIOD_MS, now + 1);
+			k_sleep(K_MSEC(next - now));
+			continue;
+		}
 		/* Only when the dongle interfaces exist. PRO mode has none, and
 		 * hid_dev[] is NULL there, which once caused a NULL
 		 * dereference on the very first RF poll. COMBO carries them, so it runs there.
