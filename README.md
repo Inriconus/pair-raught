@@ -299,8 +299,8 @@ The drive is only present in dongle mode. In Pro Controller mode the puck does n
 console has no use for a drive and adding interfaces to a working Pro Controller is a risk with nothing
 to gain.
 
-**Gyro.** Keep Up and down and Tilt near 1.0 and raise the sensitivity in the game instead. Set much
-higher, the view can start to misbehave after a while, until the puck is replugged.
+**Gyro.** 1.0 on each axis turns the view as far as a real Nintendo controller does. For a faster view,
+raise the sensitivity in the game instead.
 
 **Reporting a problem.** Turn on **Debug logging** in the Debug tab, play until it happens, then load and
 copy the log there. Turn it off again afterward, since saving the log can briefly pause the controller.

@@ -41,8 +41,9 @@
  *   16      gyro_gain in the bytes 14 left unused
  *   17      pad_sticks in the padding byte at the end
  *   18      gyro_gain in tenths over a 1.25 base, the old defaults moved
+ *   19      gyro_gain is 1:1 at 10, older gains reset
  */
-#define PUCK_SETTINGS_VERSION 18
+#define PUCK_SETTINGS_VERSION 19
 
 struct puck_settings {
 	uint8_t version;

@@ -138,10 +138,10 @@ void puck_settings_defaults(struct puck_settings *s)
 	/* The channel the puck has always used. */
 	s->rf_channel = 18;
 
-	/* Gyro over USB, in tenths. Yaw at the old 4 felt a little fast. */
+	/* Gyro over USB, in tenths. 1.0 turns as far as a real Joy-Con 2. */
 	s->gyro_gain[0] = 10;
 	s->gyro_gain[1] = 10;
-	s->gyro_gain[2] = 27;
+	s->gyro_gain[2] = 10;
 
 	/* Mouse. Lower divisor is faster; friction is the coast after release
 	 * only, since the cursor tracks one-to-one while a finger is down.
@@ -295,7 +295,8 @@ void puck_settings_init(void)
 		g_fw.jc[1] = stored.gyro_gain[2];
 		g_fw.jc[2] = 0;
 	}
-	if (stored.version < 16) {
+	/* Gains set before 19 made up for the old motion, so they start over. */
+	if (stored.version < 19) {
 		struct puck_settings d;
 
 		puck_settings_defaults(&d);
@@ -303,20 +304,6 @@ void puck_settings_init(void)
 	}
 	if (stored.version < 17) {
 		g_cfg.pad_sticks = 0;
-	}
-	if (stored.version >= 16 && stored.version < 18) {
-		/* Gains moved to tenths, so 8 times the old number */
-		static const uint8_t old_def[3] = { 1, 1, 4 };
-		struct puck_settings d;
-
-		puck_settings_defaults(&d);
-		if (!memcmp(g_cfg.gyro_gain, old_def, sizeof(old_def))) {
-			memcpy(g_cfg.gyro_gain, d.gyro_gain, sizeof(g_cfg.gyro_gain));
-		} else {
-			for (int k = 0; k < 3; k++) {
-				g_cfg.gyro_gain[k] = MIN(g_cfg.gyro_gain[k] * 8, 100);
-			}
-		}
 	}
 	g_cfg.version = PUCK_SETTINGS_VERSION;
 	printk("cfg: settings loaded (version %u)\n", stored.version);
