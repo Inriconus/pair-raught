@@ -1117,17 +1117,14 @@ static void put_signed(uint8_t *m, unsigned lsb, unsigned width, int32_t v)
 /*
  * THE ORIENTATION, bits 32..99: the Joy-Con's own estimate, a unit
  * quaternion (w, x, y, z) turning the Joy-Con from where it was when the
- * stream began, sent smallest-three. Bits 34..35 name the component left
- * out, the largest, made positive; the three 21-bit fields at 37, 58 and
- * 79 hold the components after it, wrapping round, as 2^20 plus 2^20
- * times the component over 1/sqrt(2). Bit 32 is 1, 33 is 1 but for fast
- * turns, 36 is 0. The left-out index changes only once another component
- * is larger by about 0.02.
+ * stream began. Bits 34..35 name the component left out, the largest; the
+ * three 21-bit fields at 37, 58 and 79 hold the components after it,
+ * wrapping round, each divided by it, as 2^20 plus 2^20 times the ratio.
+ * Bit 32 is 1, 33 is 1 but for fast turns, 36 is 0.
  *
  * This one turns by the gyro alone, so roll and pitch drift with its bias.
  */
 static float left_q[4] = { 1.0f, 0.0f, 0.0f, 0.0f };
-static uint8_t left_q_idx;
 
 /* Turn by a gyro reading, 59 to the degree per second, over dt seconds. */
 static void left_quat_turn(const int32_t g[3], float dt)
@@ -1169,18 +1166,13 @@ static void left_put_quat(uint8_t *m)
 			big = k;
 		}
 	}
-	if (fabsf(left_q[big]) > fabsf(left_q[left_q_idx]) + 0.02f) {
-		left_q_idx = (uint8_t)big;
-	}
-
-	float sign = left_q[left_q_idx] < 0.0f ? -1.0f : 1.0f;
 
 	put_bits(m, 32, 2, 3);
-	put_bits(m, 34, 2, left_q_idx);
+	put_bits(m, 34, 2, big);
 	put_bits(m, 36, 1, 0);
 	for (unsigned j = 0; j < 3; j++) {
-		float c = sign * left_q[(left_q_idx + 1 + j) % 4];
-		int32_t v = (int32_t)lroundf(c * 1482910.4f) + (1 << 20);
+		float r = left_q[(big + 1 + j) % 4] / left_q[big];
+		int32_t v = (int32_t)lroundf(r * 1048576.0f) + (1 << 20);
 
 		put_bits(m, 37 + 21 * j, 21, (uint32_t)CLAMP(v, 0, (1 << 21) - 1));
 	}
