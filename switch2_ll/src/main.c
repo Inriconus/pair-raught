@@ -516,7 +516,7 @@ static void console_thread(void *a, void *b, void *c)
 			 * puck_melody.c.
 			 *
 			 * A stop first, and a gap after every stop: the relay
-			 * holds one command per slot, so anything queued
+			 * holds one haptic per slot, so anything queued
 			 * straight behind a stop burst overwrites it before it
 			 * has gone out. Steam or the console writing haptics
 			 * meanwhile overwrites the relay too, so test with
@@ -2082,8 +2082,12 @@ int main(void)
 	/* Not in the Joy-Con pair: on Change Grip/Order SL+SR means "this one
 	 * alone, sideways", which would take the left Joy-Con out of the
 	 * pair it is there to join. Registering needs no press.
+	 *
+	 * A wake can still be pressing here, and sets its own policy.
 	 */
-	switch2_gatt_set_registering(g_pairing && !puck_usb_is_dual());
+	if (!g_wake_active) {
+		switch2_gatt_set_registering(g_pairing && !puck_usb_is_dual());
+	}
 
 	build_adv_data();
 	/*
