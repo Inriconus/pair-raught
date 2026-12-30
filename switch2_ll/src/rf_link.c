@@ -1067,11 +1067,14 @@ static uint8_t rf_poll_slot(int slot)
  * Decoding and chords wait for the RF thread, woken by g_share_sem.
  */
 #define RF_SHARE_PERIOD_US	9500u
+/* After a missed reply, the next gap between BLE events */
+#define RF_SHARE_RETRY_US	4000u
 #define RF_SHARE_RX_WIN_US	1000u
 #define RF_SHARE_BEACON_US	250000u
 
 static volatile bool g_shared;
 static uint32_t g_share_last_us, g_share_beacon_us;
+static bool g_share_missed;
 static uint8_t g_share_rx[RF_BUF_LEN];
 static volatile uint8_t g_share_rxlen;
 static uint32_t g_share_hooks, g_share_polls;
@@ -1090,10 +1093,12 @@ void raught_radio_idle_hook(void)
 		return;
 	}
 	now = rf_micros();
-	if (g_share_last_us && now - g_share_last_us < RF_SHARE_PERIOD_US) {
+	if (g_share_last_us && now - g_share_last_us <
+	    (g_share_missed ? RF_SHARE_RETRY_US : RF_SHARE_PERIOD_US)) {
 		return;
 	}
 	g_share_last_us = now;
+	g_share_missed = false;
 
 	/* Dark: a discovery beacon now and then, as rf_link_task() sends. */
 	if (!rf_link_slot_live(0) &&
@@ -1108,6 +1113,8 @@ void raught_radio_idle_hook(void)
 						     sizeof(g_share_rx)));
 			g_share_rxlen = rxlen;
 			k_sem_give(&g_share_sem);
+		} else {
+			g_share_missed = rf_link_slot_live(0);
 		}
 	}
 	rf_radio_release();

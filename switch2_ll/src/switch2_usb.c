@@ -1335,7 +1335,7 @@ static struct ns2_imu g_imu_usb = {
 
 /* How far behind the samples play, enough to cover a lost one */
 #define NS2_LAG_FAST_US	8000
-#define NS2_LAG_US	14000
+#define NS2_LAG_US	18000
 
 static void ns2_normalize(float q[4])
 {
