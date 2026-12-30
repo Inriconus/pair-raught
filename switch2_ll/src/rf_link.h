@@ -95,8 +95,8 @@ bool rf_link_fast(void);
  * Relay a rumble level to the controller (Steam output report 0x80).
  *
  * `low` and `high` are the console's two motors as 16-bit levels. Zero for both
- * is a stop, which is relayed as a burst. The relay is NO-ACK and a lost stop
- * leaves the controller latched buzzing.
+ * is a stop. Every level is relayed as a burst, since the relay is NO-ACK and a
+ * lost stop leaves the controller latched buzzing.
  */
 void rf_link_rumble(int slot, uint16_t low, uint16_t high);
 

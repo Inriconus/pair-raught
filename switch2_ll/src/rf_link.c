@@ -291,36 +291,77 @@ bool rf_link_beacon(int slot, bool discovery)
 
 
 /*
- * One pending relay per slot, sent inside the next poll.
+ * One pending relay of each kind per slot, one sent inside each poll. A newer
+ * command replaces only its own kind, so rumble cannot cancel a power-off.
  *
  * The relay is NO-ACK on the wire, so a command is sent as a short burst: a
  * single lost frame must not silently fail to power the controller off.
  */
 #define RELAY_SHOTS 3
 
-static uint8_t g_relay_rid[PUCK_HID_SLOTS];
-static uint8_t g_relay_data[PUCK_HID_SLOTS][16];	/* 9 for rumble, 4 for off */
-static uint8_t g_relay_len[PUCK_HID_SLOTS];
-static uint8_t g_relay_shots[PUCK_HID_SLOTS];
+enum relay_kind {
+	RELAY_OFF,		/* always goes first, the rest take turns */
+	RELAY_RUMBLE,
+	RELAY_SETTING,
+	RELAY_HAPTIC,		/* and anything else */
+	RELAY_KINDS
+};
+
+struct relay {
+	uint8_t rid;
+	uint8_t len;
+	uint8_t shots;		/* polls left to send it on, 0 none */
+	uint8_t data[16];	/* 9 for rumble, 4 for off */
+};
+
+static struct relay g_relay[PUCK_HID_SLOTS][RELAY_KINDS];
+static uint8_t g_relay_last[PUCK_HID_SLOTS];
 static struct k_spinlock g_relay_lock;
+
+static enum relay_kind relay_kind_of(uint8_t rid)
+{
+	switch (rid) {
+	case 0x9F: return RELAY_OFF;
+	case 0x80: return RELAY_RUMBLE;
+	case 0x87: return RELAY_SETTING;
+	default:   return RELAY_HAPTIC;
+	}
+}
+
+/* The next relay to send, or NULL. Under g_relay_lock. */
+static struct relay *relay_next(int slot)
+{
+	if (g_relay[slot][RELAY_OFF].shots) {
+		return &g_relay[slot][RELAY_OFF];
+	}
+	for (int i = 1; i <= RELAY_KINDS; i++) {
+		int k = (g_relay_last[slot] + i) % RELAY_KINDS;
+
+		if (g_relay[slot][k].shots) {
+			g_relay_last[slot] = (uint8_t)k;
+			return &g_relay[slot][k];
+		}
+	}
+	return NULL;
+}
 
 /*
  * Queue a command for the controller, sent inside the next poll(s).
  *
  * The relay is NO-ACK on the wire, so `shots` sends the same command on that
- * many successive polls. One is right for anything self-correcting (a rumble
- * level, followed immediately by more rumble); a burst is right for anything
- * whose loss is permanent, like a stop or a power-off.
+ * many successive polls. A burst is right for anything whose loss would last,
+ * like a rumble level or a power-off.
  */
 void rf_link_relay(int slot, uint8_t rid, const uint8_t *data, uint8_t len,
 		   uint8_t shots)
 {
+	struct relay *r;
+
 	if (slot < 0 || slot >= PUCK_HID_SLOTS) {
 		return;
 	}
-	if (len > sizeof(g_relay_data[0])) {
-		len = sizeof(g_relay_data[0]);
-	}
+	r = &g_relay[slot][relay_kind_of(rid)];
+	len = MIN(len, sizeof(r->data));
 
 	/*
 	 * Locked against build_poll(). Relays arrive from the USB stack, the
@@ -330,10 +371,10 @@ void rf_link_relay(int slot, uint8_t rid, const uint8_t *data, uint8_t len,
 	 */
 	k_spinlock_key_t key = k_spin_lock(&g_relay_lock);
 
-	g_relay_rid[slot] = rid;
-	memcpy(g_relay_data[slot], data, len);
-	g_relay_len[slot] = len;
-	g_relay_shots[slot] = shots;
+	r->rid = rid;
+	memcpy(r->data, data, len);
+	r->len = len;
+	r->shots = shots;
 
 	k_spin_unlock(&g_relay_lock, key);
 }
@@ -353,12 +394,9 @@ static void rf_queue_power_off(int slot)
  * so the console's two motors map onto left/right speeds, with the larger as
  * overall intensity. Type 0x04 is rumble; 0 is the off report.
  *
- * A STOP is relayed as a BURST, an ON as a single frame. The relay is NO-ACK:
- * a dropped ON corrects itself microseconds later because the console streams
- * rumble continuously during play, but a dropped final STOP leaves the
- * controller latched buzzing with nothing following to correct it. The
- * Arduino build saw exactly that, "constant rumble that didn't stop", clearable
- * only by a replug.
+ * Every level goes out as a burst. The callers send only changes and the relay
+ * is NO-ACK, so nothing follows to correct a lost one. A lost stop leaves the
+ * controller buzzing, "constant rumble that didn't stop" on the Arduino build.
  */
 void rf_link_rumble(int slot, uint16_t low, uint16_t high)
 {
@@ -397,7 +435,7 @@ void rf_link_rumble(int slot, uint16_t low, uint16_t high)
 	p[7] = (uint8_t)(high >> 8);
 	p[8] = 0;
 
-	rf_link_relay(slot, 0x80, p, sizeof(p), on ? 1 : RELAY_SHOTS);
+	rf_link_relay(slot, 0x80, p, sizeof(p), RELAY_SHOTS);
 }
 
 /*
@@ -428,8 +466,9 @@ static uint8_t build_poll(int slot, uint8_t *p)
 {
 	uint8_t len;
 	uint8_t rid;
-	uint8_t data[sizeof(g_relay_data[0])];
+	uint8_t data[sizeof(g_relay[0][0].data)];
 	bool land01;
+	struct relay *r;
 	k_spinlock_key_t key;
 
 	p[0] = 0xE3;
@@ -438,14 +477,15 @@ static uint8_t build_poll(int slot, uint8_t *p)
 	 * it under, and frame from the copy.
 	 */
 	key = k_spin_lock(&g_relay_lock);
-	if (!g_relay_shots[slot]) {
+	r = relay_next(slot);
+	if (!r) {
 		k_spin_unlock(&g_relay_lock, key);
 		return 1;
 	}
-	len = g_relay_len[slot];
-	rid = g_relay_rid[slot];
-	memcpy(data, g_relay_data[slot], len);
-	g_relay_shots[slot]--;
+	len = r->len;
+	rid = r->rid;
+	memcpy(data, r->data, len);
+	r->shots--;
 	k_spin_unlock(&g_relay_lock, key);
 
 	/*
