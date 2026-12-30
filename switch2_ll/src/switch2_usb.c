@@ -1268,20 +1268,22 @@ static void ns2_live_input(uint8_t *report)
  *
  *   bits   0..11   a millisecond clock
  *   bits  12..14   milliseconds since the last report, 3 or 4 there
- *   bits  15..40   constant, 00 0C 00 in bytes 2..4
- *   bits  41..71   gyro X  \  running totals of the raw gyro, one sample
- *   bits  72..103  gyro Y   | a millisecond, wrapping. The console reads
- *   bits 104..127  gyro Z  /  the change between reports.
+ *   bits  15..31   constant, 00 0C 00 in bytes 2..4
+ *   bits  32..33   which component is left out, see ns2_put_quat()
+ *   bit   34       zero
+ *   bits  35..127  the orientation since the start, a unit quaternion as
+ *                  three 31-bit ratios, 2^30 + r * 2^30, their low 6
+ *                  bits zero
  *   bytes 16..19   accel X \  signed, 1 g = 2^28: a +/-8 g reading
  *   bytes 20..23   accel Y  | (4096 per g) shifted up by 16
  *   bytes 24..27   accel Z /
  *   bytes 28..29   slow and constant, kept from the captured still frame
  *
- * The accelerometer is certain, 1 g at rest in every orientation. Only gyro
- * X has enough clean samples to confirm its scale (0.88e-6 rad per count,
- * against 1.07e-6 predicted). Z's lowest bit is 104, bit 103 never moves.
+ * Checked over all 50,000, gravity holds still only when they are read as an
+ * orientation. The left-out component never changes there. Its place was
+ * found on a console, and the ratios in a Bluetooth capture where it does.
  *
- * AXES. From the Switch 1 frame, X2 = -Y1, Y2 = X1, Z2 = Z1, as in SDL.
+ * AXES. The Steam Controller's own, right-handed.
  */
 #define NS2_FEATURE_IMU		0x04
 
@@ -1299,137 +1301,173 @@ static void ns2_put_bits(uint8_t *m, unsigned lsb, unsigned width,
 	}
 }
 
+/* Orientations kept to play back from */
+#define NS2_HIST	8
+
 /*
- * A stream's running state: when it last reported, and its gyro totals,
- * which belong to the reports they go out in. One stream today, the USB
- * reports; the dual test's BLE left Joy-Con builds its own packed motion
- * (switch2_gatt.c, left_motion()).
+ * A stream's running state. One stream today, the USB reports; the pair's
+ * BLE left Joy-Con builds its own packed motion (switch2_gatt.c).
  */
 struct ns2_imu {
 	uint32_t last_ms;
-	uint32_t gyro[3];
-	int32_t rem[3];		/* what the division left, carried */
 	uint32_t seq;		/* puck_input_imu_since() position */
 	uint32_t last_ts;	/* the controller's clock at the last sample, 0 none */
-	uint32_t from[3];	/* where the reported totals glide from */
-	uint32_t at_ms;		/* when that glide started */
-	uint32_t dur_ms;	/* how long it takes, 0 none yet */
-	float grav[3];		/* gravity as the gyro turns it, raw accel units */
-	bool grav_ok;
+	float q[4];		/* orientation since the start, w x y z */
+	struct {
+		uint32_t ts;
+		float q[4];
+	} hist[NS2_HIST];	/* the newest at n - 1 */
+	uint32_t n;		/* how many so far, 0 none */
+	int32_t off;		/* our clock less the controller's, us */
+	uint8_t omit;		/* the component left out of the last report */
 };
 
-/* Raw gyro counts per rad/s, and how slowly gravity follows the accel */
+static struct ns2_imu g_imu_usb = {
+	.q = { 1.0f },
+};
+
+/* Raw gyro counts per rad/s, measured against gravity */
 #define NS2_GYRO_PER_RAD	820.0f
-#define NS2_GRAV_FOLLOW_US	1000000.0f
-
-/* Accel beyond gravity is dropped below LOW and sent whole from HIGH, so
- * only a shake gets through. 16384 to the g.
- */
-#define NS2_SHAKE_LOW	8192.0f
-#define NS2_SHAKE_HIGH	16384.0f
-
-/* Turn gravity with one sample's rotation, then lean it toward the
- * measured accel, so a wrist jerk doesn't read as a tilt.
- */
-static void ns2_gravity(struct ns2_imu *st, const struct puck_imu *p,
-			uint32_t span_us)
-{
-	const float a[3] = { p->ax, p->ay, p->az };
-	float *v = st->grav;
-
-	if (!st->grav_ok) {
-		memcpy(v, a, sizeof(a));
-		st->grav_ok = true;
-		return;
-	}
-
-	float t = (float)span_us / 1e6f / NS2_GYRO_PER_RAD;
-	float wx = p->gx * t, wy = p->gy * t, wz = p->gz * t;
-	float x = v[0], y = v[1], z = v[2];
-	float k = MIN((float)span_us / NS2_GRAV_FOLLOW_US, 1.0f);
-
-	/* a vector fixed in the world, seen from the turning controller */
-	v[0] = x - (wy * z - wz * y);
-	v[1] = y - (wz * x - wx * z);
-	v[2] = z - (wx * y - wy * x);
-	for (int i = 0; i < 3; i++) {
-		v[i] += (a[i] - v[i]) * k;
-	}
-
-	/* held at 1 g, 16384 counts */
-	float len = sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
-
-	if (len > 1.0f) {
-		for (int i = 0; i < 3; i++) {
-			v[i] *= 16384.0f / len;
-		}
-	}
-}
-
-/* Gravity plus any hard shake, in raw units */
-static void ns2_accel(const struct ns2_imu *st, const struct puck_input *in,
-		      float out[3])
-{
-	const float a[3] = { in->ax, in->ay, in->az };
-	float d[3], len = 0.0f, k;
-
-	for (int i = 0; i < 3; i++) {
-		d[i] = a[i] - st->grav[i];
-		len += d[i] * d[i];
-	}
-	k = (sqrtf(len) - NS2_SHAKE_LOW) / (NS2_SHAKE_HIGH - NS2_SHAKE_LOW);
-	k = CLAMP(k, 0.0f, 1.0f);
-	for (int i = 0; i < 3; i++) {
-		out[i] = st->grav[i] + d[i] * k;
-	}
-}
-
-/* Started where the real controller's totals start. */
-static struct ns2_imu g_imu_usb = { .gyro = { 1u << 24, 1u << 24, 1u << 23 } };
 
 /* The controller's sample period, in its clock's us */
-#define NS2_SAMPLE_US	10300u
+#define NS2_SAMPLE_US	4000u
 #define NS2_SPAN_MAX_US	200000u
 
-/* A real controller's top rate, full scale at gain 10. Pitch and roll
- * only, the scale measured on those.
- */
-#define NS2_RATE_MAX	(32767 * 10)
+/* How far behind the samples play, enough to cover a lost one */
+#define NS2_LAG_FAST_US	8000
+#define NS2_LAG_US	14000
 
-/* The reported totals, gliding from `from` to `gyro` over dur_ms */
-static void ns2_glide(const struct ns2_imu *st, uint32_t now, uint32_t out[3])
+static void ns2_normalize(float q[4])
 {
-	uint32_t f = MIN(now - st->at_ms, st->dur_ms);
+	float n = sqrtf(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]);
 
-	for (unsigned k = 0; k < 3; k++) {
-		if (!st->dur_ms) {
-			out[k] = st->gyro[k];
+	for (int i = 0; i < 4; i++) {
+		q[i] /= n;
+	}
+}
+
+/* Turn the orientation by one sample, gains of 10 being 1:1 */
+static void ns2_turn(float q[4], const struct puck_imu *p, uint32_t span_us)
+{
+	const float t = (float)span_us / 1e6f / NS2_GYRO_PER_RAD / 10.0f / 2.0f;
+	const float x = p->gx * g_cfg.gyro_gain[0] * t;
+	const float y = p->gy * g_cfg.gyro_gain[1] * t;
+	const float z = p->gz * g_cfg.gyro_gain[2] * t;
+	const float half = sqrtf(x * x + y * y + z * z);
+	const float s = half > 1e-6f ? sinf(half) / half : 1.0f;
+	const float d[4] = { cosf(half), x * s, y * s, z * s };
+	const float a[4] = { q[0], q[1], q[2], q[3] };
+
+	q[0] = a[0] * d[0] - a[1] * d[1] - a[2] * d[2] - a[3] * d[3];
+	q[1] = a[0] * d[1] + a[1] * d[0] + a[2] * d[3] - a[3] * d[2];
+	q[2] = a[0] * d[2] - a[1] * d[3] + a[2] * d[0] + a[3] * d[1];
+	q[3] = a[0] * d[3] + a[1] * d[2] - a[2] * d[1] + a[3] * d[0];
+	ns2_normalize(q);
+}
+
+static uint32_t ns2_now_us(void)
+{
+	return (uint32_t)k_ticks_to_us_floor64(k_uptime_ticks());
+}
+
+/* Keep the orientation at a sample, and follow the controller's clock by
+ * the samples that arrive soonest.
+ */
+static void ns2_keep(struct ns2_imu *st, uint32_t ts, uint32_t now_us)
+{
+	int32_t off = (int32_t)(now_us - ts);
+	int32_t late = (int32_t)((uint32_t)off - (uint32_t)st->off);
+
+	if (st->n == 0 || late < 0 || late > (int32_t)NS2_SPAN_MAX_US) {
+		st->off = off;
+	} else {
+		st->off = (int32_t)((uint32_t)st->off + (uint32_t)(late / 64));
+	}
+	st->hist[st->n % NS2_HIST].ts = ts;
+	memcpy(st->hist[st->n % NS2_HIST].q, st->q, sizeof(st->q));
+	st->n++;
+}
+
+/* The orientation a little while ago, between the two samples around it.
+ * Samples come unevenly and reports do not line up with them.
+ */
+static void ns2_play(const struct ns2_imu *st, uint32_t now_us, float out[4])
+{
+	uint32_t at = now_us - (uint32_t)st->off -
+		      (rf_link_fast() ? NS2_LAG_FAST_US : NS2_LAG_US);
+	uint32_t kept = MIN(st->n, NS2_HIST);
+
+	memcpy(out, st->q, sizeof(st->q));
+	for (uint32_t k = 1; k <= kept; k++) {
+		uint32_t i = (st->n - k) % NS2_HIST;
+		int32_t past = (int32_t)(at - st->hist[i].ts);
+		const float *a = st->hist[i].q;
+		float b[4], f, dot = 0.0f;
+
+		if (past < 0) {
+			memcpy(out, a, sizeof(st->q));
 			continue;
 		}
-		out[k] = st->from[k] + (uint32_t)(int32_t)(
-			(int64_t)(int32_t)(st->gyro[k] - st->from[k]) * f /
-			st->dur_ms);
+		if (k == 1) {
+			return;
+		}
+		uint32_t next = (i + 1) % NS2_HIST;
+
+		memcpy(b, st->hist[next].q, sizeof(b));
+		f = (float)past / (float)(st->hist[next].ts - st->hist[i].ts);
+		for (int c = 0; c < 4; c++) {
+			dot += a[c] * b[c];
+		}
+		for (int c = 0; c < 4; c++) {
+			out[c] = a[c] * (1.0f - f) +
+				 (dot < 0.0f ? -b[c] : b[c]) * f;
+		}
+		ns2_normalize(out);
+		return;
+	}
+}
+
+/* The largest component is left out and the next three follow it in order,
+ * wrapping round, each divided by it. They reach 1 just as another becomes
+ * the largest.
+ */
+static void ns2_put_quat(uint8_t *m, const float q[4], uint8_t *omit)
+{
+	unsigned o = *omit;
+
+	for (unsigned i = 0; i < 4; i++) {
+		if (fabsf(q[i]) > fabsf(q[o])) {
+			o = i;
+		}
+	}
+	*omit = (uint8_t)o;
+	ns2_put_bits(m, 32, 2, o);
+	for (unsigned k = 0; k < 3; k++) {
+		float r = q[(o + 1 + k) & 3] / q[o];
+		int32_t v = (int32_t)(r * 16777216.0f) + (1 << 24);
+
+		ns2_put_bits(m, 35 + 31 * k, 31,
+			     (uint32_t)CLAMP(v, 0, (1 << 25) - 1) << 6);
 	}
 }
 
 /* mouse_pose: lying on the rail side and still, the Joy-Con's mouse mode. */
 static void ns2_motion(uint8_t *m, bool mouse_pose, struct ns2_imu *st)
 {
-	uint32_t *gyro = st->gyro;
 	struct puck_input in;
 	struct puck_imu s[PUCK_IMU_HIST];
 	uint32_t now = k_uptime_get_32();
 	uint32_t dt = st->last_ms ? now - st->last_ms : NS2_IN_PERIOD_MS;
 	int32_t a[3] = { 0, 0, 4096 };	/* flat and still when nothing is paired */
 	int n = puck_input_imu_since(0, &st->seq, s, PUCK_IMU_HIST);
-	uint32_t out[3], spans = 0;
+	uint32_t now_us = ns2_now_us();
+	float out[4];
 
 	/* The count field is three bits */
 	st->last_ms = now;
-	dt = CLAMP(dt, 1u, 50u);
+	dt = CLAMP(dt, 1u, 7u);
 
 	memcpy(m, NS2_MOTION[0], NS2_MOTION_LEN);
-	ns2_glide(st, now, out);
 
 	if (mouse_pose) {
 		a[0] = 4096;
@@ -1437,72 +1475,38 @@ static void ns2_motion(uint8_t *m, bool mouse_pose, struct ns2_imu *st)
 		if (n) {
 			st->last_ts = s[n - 1].ts;	/* none of it counts */
 		}
+		st->n = 0;
 	} else if (rf_link_slot_live(0) && puck_input_get(0, &in)) {
 		/* In the Joy-Con pair both halves move with the controller, as
 		 * a pair in a grip does. Games aim with the right one.
-		 *
-		 * The Switch 1 identity's frame, at its scale.
 		 */
-		int32_t ax1 = in.ay / 4, ay1 = -(int32_t)in.ax / 4;
-		int32_t az1 = in.az / 4;
-
-		a[0] = -ay1;
-		a[1] = ax1;
-		a[2] = az1;
+		a[0] = in.ax / 4;
+		a[1] = in.ay / 4;
+		a[2] = in.az / 4;
 
 		/* Each sample covers the time since the last, which makes up
-		 * for lost ones. Gain 10 is 1.25.
+		 * for lost ones.
 		 */
 		for (int i = 0; i < n; i++) {
 			uint32_t span = s[i].ts - st->last_ts;
-			const int32_t g[3] = {
-				CLAMP(s[i].gx * g_cfg.gyro_gain[0], -NS2_RATE_MAX, NS2_RATE_MAX),
-				CLAMP(s[i].gy * g_cfg.gyro_gain[1], -NS2_RATE_MAX, NS2_RATE_MAX),
-				s[i].gz * g_cfg.gyro_gain[2],
-			};
 
 			if (!st->last_ts || span == 0 || span > NS2_SPAN_MAX_US) {
 				span = NS2_SAMPLE_US;
+				st->n = 0;
 			}
 			st->last_ts = s[i].ts ? s[i].ts : 1;
-			spans += span;
-			ns2_gravity(st, &s[i], span);
-			for (unsigned k = 0; k < 3; k++) {
-				int64_t t = (int64_t)g[k] * span + st->rem[k];
-
-				gyro[k] += (uint32_t)(int32_t)(t / 8000);
-				st->rem[k] = (int32_t)(t % 8000);
-			}
-		}
-		/* the same frame as above */
-		if (st->grav_ok) {
-			float v[3];
-
-			ns2_accel(st, &in, v);
-			for (int k = 0; k < 3; k++) {
-				a[k] = (int32_t)v[k] / 4;
-			}
+			ns2_turn(st->q, &s[i], span);
+			ns2_keep(st, s[i].ts, now_us);
 		}
 	} else {
 		st->last_ts = 0;
-		st->grav_ok = false;
+		st->n = 0;
 	}
-
-	/* New samples glide in over the time they cover */
-	if (spans) {
-		memcpy(st->from, out, sizeof(st->from));
-		st->at_ms = now;
-		st->dur_ms = MAX(spans / 1000, 1u);
-	}
+	ns2_play(st, now_us, out);
 
 	ns2_put_bits(m, 0, 12, now);
-	ns2_put_bits(m, 12, 3, MIN(dt, 7u));
-	ns2_put_bits(m, 41, 31, out[0]);
-	/* Y may own bit 103, the one bit no field claimed. Left at the
-	 * template's 0, a total crossing zero would read as a jump of 2^31.
-	 */
-	ns2_put_bits(m, 72, 32, out[1]);
-	ns2_put_bits(m, 104, 24, out[2]);
+	ns2_put_bits(m, 12, 3, dt);
+	ns2_put_quat(m, out, &st->omit);
 	sys_put_le32((uint32_t)(a[0] * 65536), &m[16]);
 	sys_put_le32((uint32_t)(a[1] * 65536), &m[20]);
 	sys_put_le32((uint32_t)(a[2] * 65536), &m[24]);
