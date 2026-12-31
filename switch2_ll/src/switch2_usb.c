@@ -1326,9 +1326,6 @@ static struct ns2_imu g_imu_usb = {
 	.q = { 1.0f },
 };
 
-/* Raw gyro counts per rad/s, measured against gravity */
-#define NS2_GYRO_PER_RAD	820.0f
-
 /* The controller's sample period, in its clock's us */
 #define NS2_SAMPLE_US	4000u
 #define NS2_SPAN_MAX_US	200000u
@@ -1349,7 +1346,7 @@ static void ns2_normalize(float q[4])
 void switch2_motion_turn(float q[4], const struct puck_imu *p,
 			 uint32_t span_us, const uint8_t gain[3])
 {
-	const float t = (float)span_us / 1e6f / NS2_GYRO_PER_RAD / 10.0f / 2.0f;
+	const float t = (float)span_us / 1e6f / SC_GYRO_PER_RAD / 10.0f / 2.0f;
 	const float x = p->gx * gain[0] * t;
 	const float y = p->gy * gain[1] * t;
 	const float z = p->gz * gain[2] * t;
@@ -1495,7 +1492,9 @@ static void ns2_motion(uint8_t *m, bool mouse_pose, struct ns2_imu *st)
 				st->n = 0;
 			}
 			st->last_ts = s[i].ts ? s[i].ts : 1;
-			switch2_motion_turn(st->q, &s[i], span, g_cfg.gyro_gain);
+			switch2_motion_turn(st->q, &s[i],
+					    (uint32_t)((float)span * NS2_TURN_SCALE),
+					    g_cfg.gyro_gain);
 			ns2_keep(st, s[i].ts, now_us);
 		}
 	} else {

@@ -73,7 +73,8 @@ static __noinline void input_turn(void)
 
 /* The Switch 1 Pro sends how fast it turns, so a console adds it up over
  * time. Bytes 18 to 23 are roll, pitch and yaw, the controller's Y, -X and Z.
- * Its scale is within 0.2% of the Steam Controller's.
+ * It reads 0.07 degrees a second to the count, where the Steam Controller's
+ * is 0.061.
  */
 static __noinline void rate_turn(void)
 {
@@ -85,7 +86,8 @@ static __noinline void rate_turn(void)
 	};
 	uint32_t now = now_us();
 
-	switch2_motion_turn(g_live.rate_q, &p, now - g_last_us, ONE_TO_ONE);
+	switch2_motion_turn(g_live.rate_q, &p, (now - g_last_us) * 147 / 128,
+			    ONE_TO_ONE);
 	g_last_us = now;
 }
 

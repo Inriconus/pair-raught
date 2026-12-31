@@ -87,6 +87,16 @@ void switch2_usb_rumble_left(const uint8_t *data, size_t len);
  */
 bool switch2_motion_left_samples(int16_t a[3][3], int16_t g[3][3]);
 
+/* The Steam Controller's gyro counts per rad/s, 2000 degrees a second at full
+ * scale. Five turns on a table measured 936.
+ */
+#define SC_GYRO_PER_RAD 938.7f
+
+/* Sent turns are this much larger than the real ones. In a game, a real
+ * Joy-Con and a real Pro Controller turned 4% and 2% further than 1:1 did.
+ */
+#define NS2_TURN_SCALE 1.033f
+
 /* Turn an orientation, w x y z, by one sample. Gains of 10 are 1:1. */
 void switch2_motion_turn(float q[4], const struct puck_imu *p,
 			 uint32_t span_us, const uint8_t gain[3]);

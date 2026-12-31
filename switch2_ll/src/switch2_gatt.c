@@ -1126,14 +1126,14 @@ static void put_signed(uint8_t *m, unsigned lsb, unsigned width, int32_t v)
  */
 static float left_q[4] = { 1.0f, 0.0f, 0.0f, 0.0f };
 
-/* Turn by a gyro reading, 59 to the degree per second, over dt seconds. */
+/* Turn by a gyro reading, as the report carries it, over dt seconds. */
 static void left_quat_turn(const int32_t g[3], float dt)
 {
 	float w[3], th, s, n = 0.0f;
 	float *q = left_q;
 
 	for (unsigned k = 0; k < 3; k++) {
-		w[k] = (float)g[k] / 59.0f * 0.017453293f;
+		w[k] = (float)g[k] / (LEFT_GYRO_SCALE * SC_GYRO_PER_RAD);
 		n += w[k] * w[k];
 	}
 	n = sqrtf(n);
@@ -1228,7 +1228,7 @@ static void left_motion(uint8_t *report)
 			for (unsigned k = 0; k < 3; k++) {
 				gs[k] = (int32_t)g[s][k] * LEFT_GYRO_SCALE;
 			}
-			left_quat_turn(gs, LEFT_FRAME_MS / 2000.0f);
+			left_quat_turn(gs, LEFT_FRAME_MS / 2000.0f * NS2_TURN_SCALE);
 		}
 	}
 
