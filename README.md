@@ -302,6 +302,9 @@ to gain.
 **Gyro.** 1.0 on each axis turns the view as far as a real Nintendo controller does. For a faster view,
 raise the sensitivity in the game instead.
 
+**Live test.** The Live test tab shows the Steam Controller's buttons, sticks and gyro beside what the puck
+would send a console for them, as any of the three controller types.
+
 **Reporting a problem.** Turn on **Debug logging** in the Debug tab, play until it happens, then load and
 copy the log there. Turn it off again afterward, since saving the log can briefly pause the controller.
 

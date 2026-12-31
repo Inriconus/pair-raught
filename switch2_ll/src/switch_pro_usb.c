@@ -432,6 +432,14 @@ static void build_0x30(uint8_t out[JC_REPLEN])
 	}
 }
 
+void switch_pro_usb_preview(uint8_t *report)
+{
+	struct puck_input in;
+
+	switch_pro_home_update(live_input(&in) ? &in : NULL);
+	build_0x30(report);
+}
+
 static void jc_subcmd(uint8_t sub, const uint8_t *args, uint16_t alen)
 {
 	uint8_t p[JC_REPLEN];

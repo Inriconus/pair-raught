@@ -170,6 +170,25 @@
   .ctype.on { display:block; }
   .pairpick { display:grid; grid-template-columns:1fr 1fr; gap:0 1.2rem; }
   .pairpick h4 { font-size:.85rem; color:var(--dim); margin:.2rem 0 0; }
+  /* The live test, as wide as the chime editor. */
+  #panel > section#live { column-span:all; }
+  .live-bar { display:flex; gap:.6rem; align-items:center; flex-wrap:wrap; margin-bottom:.8rem; }
+  .live-bar select { width:12rem; }
+  .live-wrap { overflow-x:auto; }
+  table.live { width:100%; min-width:34rem; border-collapse:collapse; table-layout:fixed;
+               font-variant-numeric:tabular-nums; }
+  table.live th, table.live td { text-align:left; vertical-align:top; padding:.5rem;
+                                 border-top:1px solid var(--line); }
+  table.live thead th { border-top:0; color:var(--dim); font-size:.85rem; }
+  table.live th:first-child { width:9.5rem; font-weight:500; }
+  table.live td { height:3.2rem; }
+  table.live kbd { display:inline-block; font:inherit; font-size:.85rem; padding:0 .4rem; margin:0 .25rem .25rem 0;
+                   border:1px solid var(--accent); border-radius:.3rem; background:var(--bg); }
+  .live-stick { display:flex; gap:.6rem; align-items:center; }
+  .live-stick svg { width:2.8rem; height:2.8rem; flex:none; }
+  .live-stick circle { fill:var(--bg); stroke:var(--line); }
+  .live-stick circle.at { fill:var(--accent); stroke:none; }
+  .live-dim { color:var(--dim); font-size:.85rem; }
   #chime-pick { width:auto; min-width:11rem; max-width:100%; }
 </style>
 
@@ -201,6 +220,7 @@
       <button type="button" role="tab" data-tab="chimes">Chimes</button>
       <button type="button" role="tab" data-tab="controls">Controls</button>
       <button type="button" role="tab" data-tab="colors">Colors</button>
+      <button type="button" role="tab" data-tab="live">Live test</button>
       <button type="button" role="tab" data-tab="debug">Debug</button>
     </nav>
     <section data-tab="puck">
@@ -635,6 +655,31 @@
       </div>
     </section>
 
+    <section id="live" data-tab="live">
+      <h2>Live test</h2>
+      <p class="why">The Steam Controller's input beside what the puck would send a console for it,
+        using your settings. The puck stays in dongle mode while you try each controller type.</p>
+      <div class="live-bar">
+        <select id="live-type" aria-label="Controller type">
+          <option value="0">Switch 1 Pro</option>
+          <option value="2" selected>Pro Controller 2</option>
+          <option value="3">Joy-Con pair</option>
+        </select>
+        <button type="button" id="live-run" class="primary">Start</button>
+        <button type="button" id="live-zero" disabled>Zero</button>
+        <span id="live-note" class="status"></span>
+      </div>
+      <div class="live-wrap">
+        <table class="live">
+          <thead><tr><th></th><th>Steam Controller</th><th>Sent to the console</th></tr></thead>
+          <tbody id="live-rows"></tbody>
+        </table>
+      </div>
+      <p class="why">To check the gyro, hold the controller still against a straight edge and press
+        Zero, turn it once around back to the edge, and compare the two sides. The Switch 1 Pro
+        sends 90% of a turn or tilt up and down, and 80% of a lean, on purpose.</p>
+    </section>
+
     <section data-tab="debug">
       <h2>Debug log</h2>
       <p class="why">Off by default. When it's on, the puck saves what it saw over the last three
@@ -694,6 +739,7 @@
   /* drawRoll()'s flag, declared up here because restoring the Chimes tab
      below draws the graph before the rest of the script has run. */
   let rollQueued = false;
+  let liveOn = false;	/* the live test is running */
   function showTab(name, focus) {
     if (!tabs.some(t => t.dataset.tab === name)) { name = tabs[0].dataset.tab; }
     for (const t of tabs) {
@@ -707,6 +753,7 @@
     try { localStorage.setItem('tab', name); } catch (e) {}
     /* The chime timeline sizes itself to its card, which was hidden. */
     if (name === 'chimes') { drawRoll(); }
+    if (name !== 'live') { liveOn = false; }
   }
   for (const t of tabs) {
     t.addEventListener('click', () => showTab(t.dataset.tab));
@@ -2310,6 +2357,7 @@
   }
 
   async function disconnect(msg) {
+    liveOn = false;
     if (poll) { clearInterval(poll); poll = null; }
     waiters = [];
     buf = '';
@@ -2436,6 +2484,232 @@
       .then(() => setStatus('Result copied', 'ok'))
       .catch(() => setStatus('Could not copy the result', 'bad'));
   };
+  /* --- live test -----------------------------------------------------------
+   *
+   * $live runs the picked type's own report builder in the puck and returns
+   * the bytes, which are decoded here the way a console reads them.
+   */
+  const SC_BUTTONS = [
+    [0x1, 'A'], [0x2, 'B'], [0x4, 'X'], [0x8, 'Y'], [0x80000, 'L1'], [0x200, 'R1'],
+    [0x8000000, 'L2'], [0x800000, 'R2'], [0x8000, 'L3'], [0x20, 'R3'],
+    [0x20000, 'L4'], [0x80, 'R4'], [0x40000, 'L5'], [0x100, 'R5'],
+    [0x2000, 'Up'], [0x400, 'Down'], [0x1000, 'Left'], [0x800, 'Right'],
+    [0x4000, 'View'], [0x40, 'Menu'], [0x10000, 'Steam'], [0x10, 'QAM'],
+    [0x4000000, 'Left pad click'], [0x400000, 'Right pad click'],
+  ];
+  /* Names for a report's button bytes, bit 0 first */
+  const PRO1_BITS = [
+    ['Y', 'X', 'B', 'A', '', '', 'R', 'ZR'],
+    ['Minus', 'Plus', 'Right stick', 'Left stick', 'Home', 'Capture'],
+    ['Down', 'Up', 'Right', 'Left', '', '', 'L', 'ZL'],
+  ];
+  const NS2_RIGHT = ['B', 'A', 'Y', 'X', 'R', 'ZR', 'Plus', 'Right stick'];
+  const NS2_LEFT = ['Down', 'Right', 'Left', 'Up', 'L', 'ZL', 'Minus', 'Left stick'];
+  const PRO2_BITS = [NS2_RIGHT, NS2_LEFT, ['Home', 'Capture', 'GR', 'GL', 'C']];
+
+  const liveNames = (bytes, at, table) => table.flatMap((names, i) =>
+    names.filter((n, bit) => n && (bytes[at + i] >> bit) & 1));
+  const liveBytes = hex => (hex.match(/../g) || []).map(h => parseInt(h, 16));
+  const liveInt = (b, at, len) => {
+    let v = 0;
+    for (let i = len - 1; i >= 0; i--) { v = v * 256 + b[at + i]; }
+    return v >= 2 ** (8 * len - 1) ? v - 2 ** (8 * len) : v;
+  };
+  const liveBits = (b, at, lsb, width) => {
+    let v = 0;
+    for (let i = width - 1; i >= 0; i--) {
+      const n = lsb + i;
+      v = v * 2 + ((b[at + (n >> 3)] >> (n & 7)) & 1);
+    }
+    return v;
+  };
+  /* Two 12-bit axes, as a share of a full push */
+  const liveStick = (b, at, cx, cy, reach) => [
+    ((b[at] | (b[at + 1] & 15) << 8) - cx) / reach,
+    ((b[at + 1] >> 4 | b[at + 2] << 4) - cy) / reach,
+  ];
+
+  /* Turns are quaternions, w x y z. X is right, Y forward, Z up. */
+  const qMul = (a, b) => [
+    a[0] * b[0] - a[1] * b[1] - a[2] * b[2] - a[3] * b[3],
+    a[0] * b[1] + a[1] * b[0] + a[2] * b[3] - a[3] * b[2],
+    a[0] * b[2] - a[1] * b[3] + a[2] * b[0] + a[3] * b[1],
+    a[0] * b[3] + a[1] * b[2] - a[2] * b[1] + a[3] * b[0],
+  ];
+  const qConj = q => [q[0], -q[1], -q[2], -q[3]];
+  const qUnit = q => { const n = Math.hypot(...q) || 1; return q.map(v => v / n); };
+  const qTurn = (q, v) => qMul(qMul(q, [0, ...v]), qConj(q)).slice(1);
+  const vDot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const vCross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2],
+                            a[0] * b[1] - a[1] * b[0]];
+  /* The largest part is left out, the next three follow divided by it. */
+  function liveQuat(b, at, omitBit, first, width) {
+    const omit = liveBits(b, at, omitBit, 2), q = [0, 0, 0, 0];
+    q[omit] = 1;
+    for (let k = 0; k < 3; k++) {
+      q[(omit + 1 + k) & 3] = liveBits(b, at, first + width * k, width) / 2 ** (width - 1) - 1;
+    }
+    return qUnit(q);
+  }
+
+  /* One side's turning since Zero, added up between readings so that it can
+     pass a full circle. Around straight up, then tilt, then lean. */
+  let liveTurns = {};
+  function liveTurn(name, q, up) {
+    let t = liveTurns[name];
+    if (!t) {
+      const u = qUnit(qTurn(q, qUnit(up)));
+      let x = qTurn(q, [1, 0, 0]);
+      const along = vDot(x, u);
+      x = qUnit(x.map((v, i) => v - along * u[i]));
+      t = liveTurns[name] = { q, axes: [u, x, vCross(u, x)], deg: [0, 0, 0] };
+    }
+    let d = qMul(q, qConj(t.q));
+    if (d[0] < 0) { d = d.map(v => -v); }
+    const s = Math.hypot(d[1], d[2], d[3]);
+    const k = s > 1e-9 ? 2 * Math.atan2(s, d[0]) / s * 180 / Math.PI : 0;
+    t.axes.forEach((axis, i) => { t.deg[i] += k * vDot(d.slice(1), axis); });
+    t.q = q;
+    return t.deg;
+  }
+
+  const LIVE_ROWS = [
+    ['buttons', 'Buttons'], ['lstick', 'Left stick'], ['rstick', 'Right stick'],
+    ['trig', 'Triggers'], ['pads', 'Trackpads'], ['yaw', 'Turned'],
+    ['pitch', 'Tilted'], ['roll', 'Leaned'], ['accel', 'Accelerometer'],
+  ];
+  $('#live-rows').innerHTML = LIVE_ROWS.map(([id, label]) =>
+    '<tr><th scope="row">' + label + '</th><td id="live-in-' + id + '">-</td>' +
+    '<td id="live-out-' + id + '">-</td></tr>').join('');
+
+  const livePct = v => Math.round(v * 100) + '%';
+  const liveKeys = names => names.length
+    ? names.map(n => '<kbd>' + n + '</kbd>').join('') : '<span class="live-dim">None</span>';
+  const liveDial = ([x, y]) => {
+    const c = v => Math.max(-1, Math.min(1, v)) * 16;
+    return '<div class="live-stick"><svg viewBox="-20 -20 40 40" aria-hidden="true">' +
+      '<circle r="18"/><circle class="at" r="3.5" cx="' + c(x).toFixed(1) + '" cy="' +
+      (-c(y)).toFixed(1) + '"/></svg><span>X ' + livePct(x) + '<br>Y ' + livePct(y) +
+      '</span></div>';
+  };
+  const LIVE_WAYS = [['left', 'right'], ['up', 'down'], ['right', 'left']];
+  const liveDeg = (deg, axis) => {
+    const shown = Math.abs(deg).toFixed(1);
+    return shown + '°' + (shown === '0.0' ? '' : ' ' + LIVE_WAYS[axis][deg < 0 ? 1 : 0]);
+  };
+  const liveG = g => g.map((v, i) => 'XYZ'[i] + ' ' + v.toFixed(2)).join('  ') + ' g';
+
+  function liveShow(r, type) {
+    const put = (id, a, b) => {
+      $('#live-in-' + id).innerHTML = a;
+      $('#live-out-' + id).innerHTML = b;
+    };
+    const btn = parseInt(r.btn, 16);
+    const [lx, ly, rx, ry, lt, rt, lpx, lpy, rpx, rpy] = r.axes.split(',').map(Number);
+    const raw = r.accel.split(',').map(Number);
+    const out = liveBytes(r.out);
+    const micro = v => qUnit(v.split(',').map(Number));
+    const none = '<span class="live-dim">-</span>';
+    let names, ls, rs, accel, turns, pads = none;
+
+    const inDeg = liveTurn('in', micro(r.q), raw);
+    if (type === 0) {
+      names = liveNames(out, 2, PRO1_BITS);
+      ls = liveStick(out, 5, 2048, 2048, 2048);
+      rs = liveStick(out, 8, 2048, 2048, 2048);
+      /* Its X is the controller's Y, and its Y the controller's -X */
+      const a = [12, 14, 16].map(at => liveInt(out, at, 2) / 4096);
+      accel = [-a[1], a[0], a[2]];
+      turns = [['', liveTurn('out', micro(r.rate), raw)]];
+    } else if (type === 2) {
+      names = liveNames(out, 3, PRO2_BITS);
+      ls = liveStick(out, 6, 1962, 2198, 1500);
+      rs = liveStick(out, 9, 2231, 2150, 1500);
+      accel = [32, 36, 40].map(at => liveInt(out, at, 4) / 2 ** 28);
+      turns = [['', liveTurn('out', liveQuat(out, 16, 32, 35, 31), raw)]];
+    } else {
+      const left = liveBytes(r.left);
+      names = [...liveNames(left, 2, [NS2_LEFT, ['Capture']]),
+               ...liveNames(out, 3, [NS2_RIGHT, ['Home', '', '', '', 'C']])];
+      ls = liveStick(left, 5, 2048, 2048, 1500);
+      rs = liveStick(out, 6, 2048, 2048, 1500);
+      accel = [33, 37, 41].map(at => liveInt(out, at, 4) / 2 ** 28);
+      pads = out[14] === 0xFF ? 'Mouse lifted' : 'Mouse in use';
+      /* The left one's frame is turned by how the controller rests on a desk */
+      const [c, s] = [32246 / 32768, 5826 / 32768];
+      const up = [raw[0], raw[1] * c + raw[2] * s, raw[2] * c - raw[1] * s];
+      turns = [['Right ', liveTurn('out', liveQuat(out, 17, 32, 35, 31), raw)],
+               ['Left ', liveTurn('left', liveQuat(left, 15, 34, 37, 21), up)]];
+    }
+
+    put('buttons', liveKeys(SC_BUTTONS.filter(([bit]) => btn & bit).map(b => b[1])),
+        liveKeys(names));
+    put('lstick', liveDial([lx / 32767, ly / 32767]), liveDial(ls));
+    put('rstick', liveDial([rx / 32767, ry / 32767]), liveDial(rs));
+    put('trig', 'L2 ' + livePct(lt / 255) + '<br>R2 ' + livePct(rt / 255),
+        'ZL ' + (names.includes('ZL') ? 'pressed' : 'up') + '<br>ZR ' +
+        (names.includes('ZR') ? 'pressed' : 'up'));
+    const pad = (on, x, y) => on ? 'X ' + livePct(x / 32767) + ' Y ' + livePct(y / 32767)
+      : 'not touched';
+    put('pads', 'Left ' + pad(btn & 0x2000000, lpx, lpy) + '<br>Right ' +
+        pad(btn & 0x200000, rpx, rpy), pads);
+    ['yaw', 'pitch', 'roll'].forEach((id, i) => {
+      put(id, liveDeg(inDeg[i], i), turns.map(([who, deg]) => who + liveDeg(deg[i], i) +
+        (Math.abs(inDeg[i]) >= 45 ? ' <span class="live-dim">' + livePct(deg[i] / inDeg[i]) +
+         ' of the turn</span>' : '')).join('<br>'));
+    });
+    put('accel', liveG(raw.map(v => v / 16384)), liveG(accel));
+  }
+
+  function liveNote(text, cls) {
+    $('#live-note').textContent = text;
+    $('#live-note').className = 'status ' + (cls || '');
+  }
+  async function liveLoop() {
+    let last = 0, shown = null, note = '';
+    while (liveOn && writer) {
+      const type = +$('#live-type').value;
+      const r = await send('live ' + type);
+      if (!liveOn) { break; }
+      if (r.error) {
+        throw new Error(/unknown command/.test(r.error)
+          ? 'This puck\'s firmware has no live test. Update it first.' : r.error);
+      }
+      /* A line lost on the way, so ask again */
+      if (+r.type !== type || !r.btn || !r.axes || !r.accel || !r.q ||
+          (r.out || '').length !== 128 || (type === 0 && !r.rate) ||
+          (type === 3 && (r.left || '').length !== 128)) { continue; }
+      /* The puck starts its own count again after 2 seconds unasked. */
+      const now = performance.now();
+      if (r.live !== '1' || type !== shown || now - last > 1500) { liveTurns = {}; }
+      last = now;
+      shown = type;
+      const say = r.live === '1' ? 'Running' : 'No controller connected. Turn it on.';
+      if (say !== note) { liveNote(note = say, r.live === '1' ? 'ok' : 'bad'); }
+      if (r.live === '1') { liveShow(r, type); }
+      await new Promise(done => setTimeout(done, 30));
+    }
+  }
+  $('#live-run').onclick = async () => {
+    if (liveOn) { liveOn = false; $('#live-run').disabled = true; return; }
+    if (!writer) { return; }
+    liveOn = true;
+    liveTurns = {};
+    $('#live-run').textContent = 'Stop';
+    $('#live-zero').disabled = false;
+    try {
+      await liveLoop();
+      liveNote('Stopped');
+    } catch (e) {
+      liveNote(String(e.message || e), 'bad');
+    }
+    liveOn = false;
+    $('#live-run').textContent = 'Start';
+    $('#live-run').disabled = false;
+    $('#live-zero').disabled = true;
+  };
+  $('#live-zero').onclick = () => { liveTurns = {}; };
+
   $('#log-copy').onclick = () => {
     navigator.clipboard.writeText($('#log').textContent)
       .then(() => setStatus('Log copied', 'ok'))

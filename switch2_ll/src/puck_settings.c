@@ -25,6 +25,7 @@ BUILD_ASSERT(sizeof(struct puck_settings) == 44,
 #include "puck_melody.h"
 #include "puck_wake_timing.h"
 #include "puck_input.h"
+#include "puck_live.h"
 
 struct puck_settings g_cfg;
 struct puck_colors g_col;
@@ -936,6 +937,10 @@ void puck_settings_command(char *line)
 		/* The gyro meter, for the config page's Debug section */
 		printk("%s\n", CFG_BEGIN);
 		puck_input_meter_dump();
+		printk("%s\n", CFG_END);
+	} else if (!strncmp(line, "live ", 5)) {
+		printk("%s\n", CFG_BEGIN);
+		puck_live_dump(line + 5);
 		printk("%s\n", CFG_END);
 	} else if (!strncmp(line, "set ", 4)) {
 		cfg_set(line + 4);

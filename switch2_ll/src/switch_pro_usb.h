@@ -64,6 +64,12 @@ void switch_pro_mouse_task(void);
  */
 uint8_t switch_pro_mouse_step(int *dx, int *dy);
 
+/*
+ * The 0x30 report the Switch 1 Pro would send now, without its id byte, for
+ * the live test. Dongle mode only. 63 bytes.
+ */
+void switch_pro_usb_preview(uint8_t *report);
+
 /* Per-slot handshake and stream state. Bound to console key 's'. */
 void switch_pro_usb_dump(void);
 

@@ -222,6 +222,12 @@ void switch2_dual_left_pressed(void);
 void switch2_build_input_report(uint8_t *report);
 
 /*
+ * The pair's left Joy-Con report as it would go out now, for the live test.
+ * Dongle mode only. REPORT_LEN bytes, 63.
+ */
+void switch2_left_preview(uint8_t *report);
+
+/*
  * Answer one 0x15 pairing command for a transport with no connection
  * object, which is how the USB identity pairs. See switch2_gatt.c.
  */

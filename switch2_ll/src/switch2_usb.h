@@ -9,6 +9,8 @@
 #include <stdbool.h>
 #include <zephyr/usb/usbd.h>
 
+#include "puck_input.h"
+
 /* The class instance name puck_usb.c registers. */
 #define SWITCH2_USB_CLASS_NAME "ns2_pro2"
 
@@ -84,5 +86,15 @@ void switch2_usb_rumble_left(const uint8_t *data, size_t len);
  * left one's, and the right one reads still. False with no controller live.
  */
 bool switch2_motion_left_samples(int16_t a[3][3], int16_t g[3][3]);
+
+/* Turn an orientation, w x y z, by one sample. Gains of 10 are 1:1. */
+void switch2_motion_turn(float q[4], const struct puck_imu *p,
+			 uint32_t span_us, const uint8_t gain[3]);
+
+/*
+ * The 64 bytes this type would send now, for the live test. The pair's is
+ * its right Joy-Con. Dongle mode only, where nothing else builds reports.
+ */
+void switch2_usb_preview(bool pair, uint8_t *report);
 
 #endif /* SWITCH2_USB_H */

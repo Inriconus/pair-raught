@@ -1346,13 +1346,13 @@ static void ns2_normalize(float q[4])
 	}
 }
 
-/* Turn the orientation by one sample, gains of 10 being 1:1 */
-static void ns2_turn(float q[4], const struct puck_imu *p, uint32_t span_us)
+void switch2_motion_turn(float q[4], const struct puck_imu *p,
+			 uint32_t span_us, const uint8_t gain[3])
 {
 	const float t = (float)span_us / 1e6f / NS2_GYRO_PER_RAD / 10.0f / 2.0f;
-	const float x = p->gx * g_cfg.gyro_gain[0] * t;
-	const float y = p->gy * g_cfg.gyro_gain[1] * t;
-	const float z = p->gz * g_cfg.gyro_gain[2] * t;
+	const float x = p->gx * gain[0] * t;
+	const float y = p->gy * gain[1] * t;
+	const float z = p->gz * gain[2] * t;
 	const float half = sqrtf(x * x + y * y + z * z);
 	const float s = half > 1e-6f ? sinf(half) / half : 1.0f;
 	const float d[4] = { cosf(half), x * s, y * s, z * s };
@@ -1495,7 +1495,7 @@ static void ns2_motion(uint8_t *m, bool mouse_pose, struct ns2_imu *st)
 				st->n = 0;
 			}
 			st->last_ts = s[i].ts ? s[i].ts : 1;
-			ns2_turn(st->q, &s[i], span);
+			switch2_motion_turn(st->q, &s[i], span, g_cfg.gyro_gain);
 			ns2_keep(st, s[i].ts, now_us);
 		}
 	} else {
@@ -1577,6 +1577,9 @@ static uint16_t jc_axis(int16_t v)
 	return (uint16_t)CLAMP(c, 0, 4095);
 }
 
+/* The live test is building a pair's report outside a pair boot */
+static bool g_preview_pair;
+
 static void jc_build_report(uint8_t *report, bool pose)
 {
 	struct puck_input in;
@@ -1612,7 +1615,7 @@ static void jc_build_report(uint8_t *report, bool pose)
 		/* Alone, the right Joy-Con borrows LB, LT and Capture for SL,
 		 * SR and C. In the dual test's pair they are the left one's.
 		 */
-		if (!puck_usb_is_dual()) {
+		if (!puck_usb_is_dual() && !g_preview_pair) {
 			report[4] |= (uint8_t)(
 				((jc & JC_BTN_CAPTURE) ? 0x10 : 0) |
 				((jc & JC_BTN_ZL) ? 0x40 : 0) |	/* SR */
@@ -1767,6 +1770,18 @@ static void ns2_build_report_body(uint8_t *report)
 		report[15] = NS2_MOTION_LEN;
 		ns2_motion(&report[NS2_MOTION_AT], false, &g_imu_usb);
 	}
+}
+
+void switch2_usb_preview(bool pair, uint8_t *report)
+{
+	g_features = NS2_FEATURE_MOTION | NS2_FEATURE_IMU;
+	g_preview_pair = pair;
+	if (pair) {
+		jc_build_report(report, jc_mousing());
+	} else {
+		ns2_build_report_body(report);
+	}
+	g_preview_pair = false;
 }
 
 /*

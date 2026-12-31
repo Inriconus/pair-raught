@@ -1255,6 +1255,45 @@ static void left_motion(uint8_t *report)
 	}
 }
 
+/* The left Joy-Con's own part of a report, from the Steam Controller:
+ * [2] Down Right Left Up L ZL Minus Stick from 0x01 up, [3] Capture at 0x01.
+ */
+static void left_report(uint8_t *report)
+{
+	struct puck_input in;
+
+	if (puck_input_get(0, &in)) {
+		uint32_t jc = switch_pro_buttons(&in);
+		int32_t lx = 2048 + ((int32_t)in.lx * 1500) / 32768;
+		int32_t ly = 2048 + ((int32_t)in.ly * 1500) / 32768;
+
+		report[2] = (uint8_t)(
+			((jc & JC_BTN_DOWN) ? 0x01 : 0) |
+			((jc & JC_BTN_RIGHT) ? 0x02 : 0) |
+			((jc & JC_BTN_LEFT) ? 0x04 : 0) |
+			((jc & JC_BTN_UP) ? 0x08 : 0) |
+			((jc & JC_BTN_L) ? 0x10 : 0) |
+			((jc & JC_BTN_ZL) ? 0x20 : 0) |
+			((jc & JC_BTN_MINUS) ? 0x40 : 0) |
+			((jc & JC_BTN_LSTICK) ? 0x80 : 0));
+		report[3] = (uint8_t)((jc & JC_BTN_CAPTURE) ? 0x01 : 0);
+		pack_stick_xy(&report[5], (uint16_t)CLAMP(lx, 0, 4095),
+			      (uint16_t)CLAMP(ly, 0, 4095));
+	}
+
+	/*
+	 * [9..12] are the mouse's movement and [13] its surface. A real
+	 * left sends 0xFF, lifted, here (joycon2l_motion.txt). The
+	 * replay's 0x5F would say it lies on its rail, so the motion
+	 * calibration would never see it flat.
+	 */
+	memset(&report[9], 0, 4);
+	report[13] = 0xFF;
+	/* A real left's [8], off power. 0x88 may read as on the rail. */
+	report[8] = 0x38;
+	left_motion(report);
+}
+
 static void build_report(uint8_t *report, uint16_t ts_next, uint16_t ts_step)
 {
 	memcpy(report, INPUT_REPORT_TEMPLATE, REPORT_LEN);
@@ -1358,40 +1397,15 @@ static void build_report(uint8_t *report, uint16_t ts_next, uint16_t ts_step)
 	 * reach around 2048.
 	 */
 	if (puck_usb_is_dual() && rf_link_slot_live(0)) {
-		struct puck_input in;
-
-		if (puck_input_get(0, &in)) {
-			uint32_t jc = switch_pro_buttons(&in);
-			int32_t lx = 2048 + ((int32_t)in.lx * 1500) / 32768;
-			int32_t ly = 2048 + ((int32_t)in.ly * 1500) / 32768;
-
-			report[2] = (uint8_t)(
-				((jc & JC_BTN_DOWN) ? 0x01 : 0) |
-				((jc & JC_BTN_RIGHT) ? 0x02 : 0) |
-				((jc & JC_BTN_LEFT) ? 0x04 : 0) |
-				((jc & JC_BTN_UP) ? 0x08 : 0) |
-				((jc & JC_BTN_L) ? 0x10 : 0) |
-				((jc & JC_BTN_ZL) ? 0x20 : 0) |
-				((jc & JC_BTN_MINUS) ? 0x40 : 0) |
-				((jc & JC_BTN_LSTICK) ? 0x80 : 0));
-			report[3] = (uint8_t)((jc & JC_BTN_CAPTURE) ? 0x01 : 0);
-			pack_stick_xy(&report[5], (uint16_t)CLAMP(lx, 0, 4095),
-				      (uint16_t)CLAMP(ly, 0, 4095));
-		}
-
-		/*
-		 * [9..12] are the mouse's movement and [13] its surface. A real
-		 * left sends 0xFF, lifted, here (joycon2l_motion.txt). The
-		 * replay's 0x5F would say it lies on its rail, so the motion
-		 * calibration would never see it flat.
-		 */
-		memset(&report[9], 0, 4);
-		report[13] = 0xFF;
-		/* A real left's [8], off power. 0x88 may read as on the rail. */
-		report[8] = 0x38;
-		left_motion(report);
+		left_report(report);
 		return;
 	}
+}
+
+void switch2_left_preview(uint8_t *report)
+{
+	memset(report, 0, REPORT_LEN);
+	left_report(report);
 }
 
 static bool reconnect_quiet(void)
