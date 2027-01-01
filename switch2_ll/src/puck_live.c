@@ -1,12 +1,8 @@
 /*
  * The config page's live test.
  *
- * Dongle mode only. The types' own report builders run on the live input, and
- * the page gets the bytes they made and decodes them itself, so it shows what
- * a console would be sent. No console is involved.
- *
- * The builders expect to be called steadily, so a work item runs them every
- * LIVE_MS while the page keeps asking.
+ * Dongle mode only. The types' own report builders run on the live input, every
+ * LIVE_MS while the page keeps asking, and the page decodes what they made.
  */
 
 #include <zephyr/kernel.h>
@@ -73,8 +69,7 @@ static __noinline void input_turn(void)
 
 /* The Switch 1 Pro sends how fast it turns, so a console adds it up over
  * time. Bytes 18 to 23 are roll, pitch and yaw, the controller's Y, -X and Z.
- * It reads 0.07 degrees a second to the count, where the Steam Controller's
- * is 0.061.
+ * It reads 0.07 degrees a second to the count, the Steam Controller's 0.061.
  */
 static __noinline void rate_turn(void)
 {

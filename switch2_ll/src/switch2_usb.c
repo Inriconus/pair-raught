@@ -1279,9 +1279,8 @@ static void ns2_live_input(uint8_t *report)
  *   bytes 24..27   accel Z /
  *   bytes 28..29   slow and constant, kept from the captured still frame
  *
- * Checked over all 50,000, gravity holds still only when they are read as an
- * orientation. The left-out component never changes there. Its place was
- * found on a console, and the ratios in a Bluetooth capture where it does.
+ * Gravity holds still over all 50,000 only when they are read this way. The
+ * left-out component never changes there, so its place was found on a console.
  *
  * AXES. The Steam Controller's own, right-handed.
  */

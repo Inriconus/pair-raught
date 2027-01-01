@@ -1282,9 +1282,8 @@ static void left_report(uint8_t *report)
 	}
 
 	/*
-	 * [9..12] are the mouse's movement and [13] its surface. A real
-	 * left sends 0xFF, lifted, here (joycon2l_motion.txt). The
-	 * replay's 0x5F would say it lies on its rail, so the motion
+	 * [9..12] are the mouse's movement and [13] its surface, 0xFF when
+	 * lifted. The replay's 0x5F says it lies on its rail, and the motion
 	 * calibration would never see it flat.
 	 */
 	memset(&report[9], 0, 4);

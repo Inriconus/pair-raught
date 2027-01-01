@@ -130,9 +130,7 @@ static const uint8_t PRO_NAME[14] = { 0x50, 0x72, 0x6F, 0x20, 0x43, 0x6F, 0x6E,
  * that sleep, and faster cadences there wedged the CDC console hard enough that
  * the host could not open the port.
  *
- * 8 stays as the intent, since that is what a real Pro Controller polls at. The
- * console integrates the three IMU samples per report by count, so the cadence
- * is protocol rather than taste. 100 Hz measures fine on hardware.
+ * 8 stays as the intent, since that is what a real Pro Controller polls at.
  */
 #define STREAM_MS 8
 
@@ -396,9 +394,7 @@ static void input_prefix(uint8_t *out)
  * roll at 80%, pitch and yaw at 90%. In int32 so the multiply cannot overflow.
  *
  * All three samples in a report carry the same values. A real pad sends three
- * genuinely spaced ones; there is only one per RF poll here, and the console
- * integrates by sample count at a fixed rate, so repeating keeps its clock
- * right.
+ * spaced ones, but there is only one per RF poll here.
  */
 static void build_0x30(uint8_t out[JC_REPLEN])
 {
@@ -543,8 +539,8 @@ static void jc_subcmd(uint8_t sub, const uint8_t *args, uint16_t alen)
 		p[12] = 0x80;
 		break;
 	case 0x21:	/* set NFC/IR config */
-		/* Without the chip's status the console asks for seconds, and
-		 * the gyro is dead until it gives up
+		/* Without the chip's status the console keeps asking, and the
+		 * gyro is dead for 5 to 10 seconds
 		 */
 		p[12] = 0xA0;
 		memcpy(&p[14], NFC_STATUS, sizeof NFC_STATUS);

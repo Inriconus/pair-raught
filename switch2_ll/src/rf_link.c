@@ -349,8 +349,7 @@ static struct relay *relay_next(int slot)
  * Queue a command for the controller, sent inside the next poll(s).
  *
  * The relay is NO-ACK on the wire, so `shots` sends the same command on that
- * many successive polls. A burst is right for anything whose loss would last,
- * like a rumble level or a power-off.
+ * many successive polls, for anything whose loss would last.
  */
 void rf_link_relay(int slot, uint8_t rid, const uint8_t *data, uint8_t len,
 		   uint8_t shots)
@@ -394,9 +393,8 @@ static void rf_queue_power_off(int slot)
  * so the console's two motors map onto left/right speeds, with the larger as
  * overall intensity. Type 0x04 is rumble; 0 is the off report.
  *
- * Every level goes out as a burst. The callers send only changes and the relay
- * is NO-ACK, so nothing follows to correct a lost one. A lost stop leaves the
- * controller buzzing, "constant rumble that didn't stop" on the Arduino build.
+ * Every level goes out as a burst. Callers send only changes, so a lost stop
+ * would leave the controller buzzing.
  */
 void rf_link_rumble(int slot, uint16_t low, uint16_t high)
 {
@@ -489,11 +487,8 @@ static uint8_t build_poll(int slot, uint8_t *p)
 	k_spin_unlock(&g_relay_lock, key);
 
 	/*
-	 * Land only what must execute. 0x9F is power-off. The 0x87 registers
-	 * the Arduino lands (LED brightness 0x2D, the id9 lizard keepalive, and
-	 * the amplifier block 0x18/0x2E/0x34/0x35) are not sent by this port
-	 * yet; when they are, they belong here too, and 0x30 must NOT land,
-	 * because landing it freezes the gyro.
+	 * Land only what must execute, power-off (0x9F) and the motion mode
+	 * (0x87 register 0x30).
 	 */
 	land01 = (rid == 0x9F) || (rid == 0x87 && len && data[0] == 0x30);
 
