@@ -155,7 +155,6 @@ static uint8_t g_mac[6];
 
 static const struct device *pro_dev;
 static uint8_t g_report_mode;	/* 0 until subcommand 0x03 selects 0x30 */
-static uint8_t g_timer;
 static uint32_t g_last_stream_ms;
 static uint32_t g_live_ms;	/* the controller last answered */
 
@@ -340,7 +339,8 @@ static void input_prefix(uint8_t *out)
 		jc |= JC_BTN_B;		/* the wake test's unlock */
 	}
 
-	out[0] = g_timer++;
+	/* Counts 5 ms ticks, some games time the motion by it */
+	out[0] = (uint8_t)(k_uptime_get_32() / 5u);
 
 	/*
 	 * bat_con: [7:5] capacity, bit4 charging, bit0 host-powered. Only EVEN
