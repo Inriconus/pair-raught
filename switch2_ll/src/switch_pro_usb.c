@@ -104,6 +104,11 @@ static const uint8_t BT_PAIR_2[31] = {
 };
 static const uint8_t BT_PAIR_3[31] = { 0x03 };
 
+/* The NFC/IR chip on standby */
+static const uint8_t NFC_STATUS[8] = {
+	0x01, 0x00, 0xFF, 0x00, 0x08, 0x00, 0x1B, 0x01
+};
+
 /* "Pro Controller" */
 static const uint8_t PRO_NAME[14] = { 0x50, 0x72, 0x6F, 0x20, 0x43, 0x6F, 0x6E,
 				      0x74, 0x72, 0x6F, 0x6C, 0x6C, 0x65, 0x72 };
@@ -538,7 +543,12 @@ static void jc_subcmd(uint8_t sub, const uint8_t *args, uint16_t alen)
 		p[12] = 0x80;
 		break;
 	case 0x21:	/* set NFC/IR config */
+		/* Without the chip's status the console asks for seconds, and
+		 * the gyro is dead until it gives up
+		 */
 		p[12] = 0xA0;
+		memcpy(&p[14], NFC_STATUS, sizeof NFC_STATUS);
+		p[47] = 0xC8;	/* CRC-8 of the 33 bytes before it */
 		break;
 	default:
 		/* Generic positive ACK for 0x06/0x08/0x30/0x38/0x40/0x41/0x48
